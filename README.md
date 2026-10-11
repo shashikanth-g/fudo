@@ -55,10 +55,14 @@ This project strictly follows the rules in [`PROJECT_RULES.md`](./PROJECT_RULES.
 │   │   ├── favourites/         # Saved places (components, api, types)
 │   │   ├── chat/               # Conversations & messages (components, api, types)
 │   │   └── profile/            # User explorer profile (components, api, types)
-│   └── theme/                  # Design tokens & dynamic theme hook
+│   ├── lib/                    # Shared library clients & utilities
+│   │   ├── supabase.ts         # Supabase client with AsyncStorage & AppState auto-refresh
+│   │   └── health.ts           # Backend connectivity check
+│   ├── theme/                  # Design tokens & dynamic theme hook
 │       ├── tokens.ts           # Warm minimalist light & dark palettes, spacing, radius, fonts
 │       ├── use-theme.ts        # useTheme hook tracking system color scheme
 │       └── index.ts
+├── .env.example                # Example environment variables template
 ├── PROJECT_RULES.md            # Architecture, data access, and styling rules
 └── app.json                    # Expo configuration
 ```
@@ -78,13 +82,30 @@ This project strictly follows the rules in [`PROJECT_RULES.md`](./PROJECT_RULES.
 npm install
 ```
 
-### 3. Start the Development Server
+### 3. Configure Supabase Environment Variables
+
+Copy the example environment file:
+
+```bash
+cp .env.example .env
+```
+
+_(On Windows PowerShell: `Copy-Item .env.example .env`)_
+
+Open `.env` and add your project credentials from your [Supabase Dashboard](https://supabase.com/dashboard) (navigate to **Project Settings** > **API**):
+
+- `EXPO_PUBLIC_SUPABASE_URL`: Your Supabase Project URL (e.g. `https://your-project-id.supabase.co`)
+- `EXPO_PUBLIC_SUPABASE_ANON_KEY`: Your Supabase Project API Key (`anon` / `public` key)
+
+> ⚠️ **Important**: Only use the public `anon` key. Never use or expose secret keys in the mobile application.
+
+### 4. Start the Development Server
 
 ```bash
 npx expo start
 ```
 
-### 4. Open in Expo Go
+### 5. Open in Expo Go
 
 - **iOS**: Open the Camera app on your iPhone and scan the QR code displayed in your terminal (or press `s` to switch to Expo Go account login).
 - **Android**: Open the **Expo Go** app on your Android device and scan the QR code.
