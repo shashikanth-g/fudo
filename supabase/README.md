@@ -17,12 +17,13 @@ Execute the SQL files in `supabase/migrations/` in the following numerical order
 | **3** | [`003_rls_policies.sql`](./migrations/003_rls_policies.sql)                         | Enables Row Level Security (RLS) on all tables, establishes strict access control rules, and grants least-privilege permissions to `anon` and `authenticated` roles.                                                            |
 | **4** | [`004_seed_sample_data.sql`](./migrations/004_seed_sample_data.sql)                 | Seeds 12 realistic sample food places in Bengaluru (Indiranagar, Koramangala, Jayanagar, Malleshwaram, MG Road, Whitefield) and 10 popular dishes linked via `place_dishes`.                                                    |
 | **5** | [`005_trigger_dashboard_bypass.sql`](./migrations/005_trigger_dashboard_bypass.sql) | Redefines `protect_profile_columns()` and `protect_place_columns()` to allow direct changes from Supabase Dashboard / SQL Editor (no API login) and `service_role`, while maintaining strict restrictions on app users.         |
+| **6** | [`006_security_fixes.sql`](./migrations/006_security_fixes.sql)                     | Implements nested-trigger bypass (`pg_trigger_depth() > 1`), locks `place_id`/`user_id` on reviews, enforces `status = 'pending'` on claims, anonymizes usernames (`fudo_` + hex), and refreshes least-privilege grants.        |
 
 ---
 
 ## 🧪 How to Test
 
-After executing the 5 SQL files in the Supabase SQL Editor, verify the setup with these test queries:
+After executing the 6 SQL files in the Supabase SQL Editor, verify the setup with these test queries:
 
 ### 1. Test Geospatial Search (`search_places`)
 
@@ -64,7 +65,7 @@ select * from public.admins;
 To remove all sample seed records without affecting user data or table structures, execute in the SQL Editor:
 
 ```sql
-delete from public.places where source = 'seed';
+delete from public.places where source = 'seed' and created_by is null;
 ```
 
 _(All linked rows in `place_dishes` will automatically cascade and be removed)._
