@@ -12,7 +12,7 @@ export interface UserProfile {
 
 export interface ActivityItem {
   id: string;
-  type: 'review' | 'bookmark' | 'reel';
+  type: 'review' | 'bookmark' | 'crave';
   title: string;
   timestamp: string;
 }

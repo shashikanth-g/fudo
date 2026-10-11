@@ -7,7 +7,7 @@ These rules must be followed across all tasks and development workflows in this 
    - Never use `any`. Always use explicit, strict interfaces, type aliases, or generics. Use `unknown` with runtime type narrowing if types are truly dynamic.
 
 2. **Feature-Based Architecture**
-   - Feature-specific code lives under `src/features/<feature>/`:
+   - Feature-specific code lives under `src/features/<feature>/` (e.g. `map`, `craves`, `favourites`, `chat`, `profile`):
      - `components/` - Feature-specific UI components
      - `hooks/` - Feature-specific hooks
      - `api/` - Feature data access / service layer

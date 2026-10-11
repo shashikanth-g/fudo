@@ -1,0 +1,165 @@
+/**
+ * Database schema TypeScript definitions for Fudo (Supabase / PostgreSQL)
+ * Strict typing adhering to PROJECT_RULES.md (no any).
+ */
+
+export type AccountType = 'user' | 'owner';
+
+export type PlaceType =
+  | 'street_food'
+  | 'restaurant'
+  | 'cafe'
+  | 'resto_bar'
+  | 'bakery_desserts'
+  | 'beverages'
+  | 'fast_food';
+
+export type PriceTier = 1 | 2 | 3 | 4 | 5;
+
+export type DietType = 'veg' | 'non_veg' | 'both';
+
+export type PlaceStatus = 'pending' | 'approved' | 'rejected';
+
+export type ClaimStatus = 'pending' | 'approved' | 'rejected';
+
+export type FavouriteListType = 'want_to_visit' | 'visited';
+
+export interface PlaceTimings {
+  open?: string;
+  close?: string;
+  days?: string[];
+  [key: string]: unknown;
+}
+
+export interface Profile {
+  id: string;
+  username: string;
+  display_name: string | null;
+  avatar_url: string | null;
+  bio: string | null;
+  account_type: AccountType;
+  is_verified: boolean;
+  followers_count: number;
+  following_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Admin {
+  user_id: string;
+  created_at: string;
+}
+
+export interface Place {
+  id: string;
+  name: string;
+  place_type: PlaceType;
+  description: string | null;
+  address: string | null;
+  location: string; // PostGIS geography point binary/WKT
+  cover_url: string | null;
+  price_tier: PriceTier | null;
+  diet_type: DietType | null;
+  timings: PlaceTimings | null;
+  owner_id: string | null;
+  created_by: string | null;
+  status: PlaceStatus;
+  source: string | null;
+  rating_avg: number;
+  rating_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PlaceClaim {
+  id: string;
+  place_id: string;
+  user_id: string;
+  status: ClaimStatus;
+  note: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Dish {
+  id: string;
+  name: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PlaceDish {
+  place_id: string;
+  dish_id: string;
+  price_tier: PriceTier | null;
+  is_popular: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Review {
+  id: string;
+  place_id: string;
+  user_id: string;
+  rating: number;
+  taste: number | null;
+  value: number | null;
+  hygiene: number | null;
+  body: string | null;
+  media_urls: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ReviewReply {
+  review_id: string;
+  place_owner_id: string;
+  body: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Favourite {
+  user_id: string;
+  place_id: string;
+  list_type: FavouriteListType;
+  created_at: string;
+}
+
+export interface Follow {
+  follower_id: string;
+  following_id: string;
+  created_at: string;
+}
+
+/**
+ * search_places RPC Parameters
+ */
+export interface SearchPlacesParams {
+  q?: string | null;
+  lat?: number | null;
+  lng?: number | null;
+  radius_m?: number;
+  types?: PlaceType[] | null;
+  tiers?: PriceTier[] | null;
+  min_rating?: number;
+  page_size?: number;
+  page_offset?: number;
+}
+
+/**
+ * search_places RPC Result Row
+ */
+export interface SearchPlacesResult {
+  id: string;
+  name: string;
+  place_type: PlaceType;
+  address: string | null;
+  cover_url: string | null;
+  price_tier: PriceTier | null;
+  rating_avg: number;
+  rating_count: number;
+  distance_m: number | null;
+  quality_score: number;
+  is_owner_verified: boolean;
+}

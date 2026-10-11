@@ -2,14 +2,14 @@
 
 > **Find great food near you** — A modern food discovery social app built with Expo (React Native), TypeScript, and Expo Router.
 
-Fudo combines interactive map search for food spots, a reels-style vertical video discovery feed, saved favourites, foodie chat, and user explorer profiles.
+Fudo combines interactive map search for food spots, a Craves short-form video discovery feed, saved favourites, foodie chat, and user explorer profiles.
 
 ---
 
 ## 📱 Features
 
 - **Map Discovery**: Interactive search and exploration of local dining spots, cafes, and hidden gems.
-- **Food Reels**: Full-screen short-form video reviews and culinary creations from local foodies.
+- **Craves**: Full-screen short-form food video reviews and culinary creations from local foodies.
 - **Saved Favourites**: Curated lists of bookmark-worthy restaurants and dishes.
 - **Foodie Chat**: Social messaging, food recommendations, and dining plans.
 - **Profile**: Personal dining journey, reviews, badges, and taste preferences.
@@ -40,7 +40,7 @@ This project strictly follows the rules in [`PROJECT_RULES.md`](./PROJECT_RULES.
 │   │   └── (tabs)/             # Tab navigator shell
 │   │       ├── _layout.tsx     # Bottom tab bar (styled with theme tokens)
 │   │       ├── index.tsx       # Map tab
-│   │       ├── reels.tsx       # Reels tab
+│   │       ├── craves.tsx      # Craves tab
 │   │       ├── favourites.tsx  # Favourites tab
 │   │       ├── chat.tsx        # Chat tab
 │   │       └── profile.tsx     # Profile tab
@@ -51,7 +51,7 @@ This project strictly follows the rules in [`PROJECT_RULES.md`](./PROJECT_RULES.
 │   │   └── index.ts
 │   ├── features/               # Feature-sliced modules
 │   │   ├── map/                # Map discovery (components, api, types)
-│   │   ├── reels/              # Food reels feed (components, api, types)
+│   │   ├── craves/             # Craves video feed (components, api, types)
 │   │   ├── favourites/         # Saved places (components, api, types)
 │   │   ├── chat/               # Conversations & messages (components, api, types)
 │   │   └── profile/            # User explorer profile (components, api, types)

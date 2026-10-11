@@ -41,10 +41,10 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
-        name="reels"
+        name="craves"
         options={{
-          title: tabs.reels.label,
-          tabBarLabel: tabs.reels.label,
+          title: tabs.craves.label,
+          tabBarLabel: tabs.craves.label,
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="play-circle-outline" size={size} color={color} />
           ),

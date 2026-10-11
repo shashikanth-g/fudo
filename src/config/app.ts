@@ -18,7 +18,7 @@ export interface AppConfig {
   tagline: string;
   tabs: {
     map: TabConfig;
-    reels: TabConfig;
+    craves: TabConfig;
     favourites: TabConfig;
     chat: TabConfig;
     profile: TabConfig;
@@ -38,12 +38,12 @@ export const appConfig: AppConfig = {
       iconName: 'map-outline',
       activeIconName: 'map',
     },
-    reels: {
-      id: 'reels',
-      name: 'reels',
-      label: 'Reels',
-      title: 'Food Reels',
-      description: 'Watch short food discovery videos and honest dish recommendations.',
+    craves: {
+      id: 'craves',
+      name: 'craves',
+      label: 'Craves',
+      title: 'Craves',
+      description: 'Scroll short food videos from your area and beyond',
       iconName: 'play-circle-outline',
       activeIconName: 'play-circle',
     },

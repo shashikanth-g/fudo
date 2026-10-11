@@ -1,4 +1,4 @@
-export interface FoodReel {
+export interface FoodCrave {
   id: string;
   creatorId: string;
   creatorName: string;
@@ -12,7 +12,7 @@ export interface FoodReel {
   commentsCount: number;
 }
 
-export interface FoodReelQuery {
+export interface FoodCraveQuery {
   page: number;
   pageSize: number;
   tag?: string;
