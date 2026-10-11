@@ -1,56 +1,123 @@
-# Welcome to your Expo app 👋
+# Fudo 🍽️
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+> **Find great food near you** — A modern food discovery social app built with Expo (React Native), TypeScript, and Expo Router.
 
-## Get started
+Fudo combines interactive map search for food spots, a reels-style vertical video discovery feed, saved favourites, foodie chat, and user explorer profiles.
 
-1. Install dependencies
+---
 
-   ```bash
-   npm install
-   ```
+## 📱 Features
 
-2. Start the app
+- **Map Discovery**: Interactive search and exploration of local dining spots, cafes, and hidden gems.
+- **Food Reels**: Full-screen short-form video reviews and culinary creations from local foodies.
+- **Saved Favourites**: Curated lists of bookmark-worthy restaurants and dishes.
+- **Foodie Chat**: Social messaging, food recommendations, and dining plans.
+- **Profile**: Personal dining journey, reviews, badges, and taste preferences.
 
-   ```bash
-   npx expo start
-   ```
+---
 
-In the output, you'll find options to open the app in a
+## 🛠 Tech Stack
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+- **Framework**: [Expo](https://expo.dev/) (SDK 57, Expo Go compatible)
+- **Navigation**: [Expo Router](https://docs.expo.dev/router/introduction/) (File-based tabs layout)
+- **Language**: TypeScript (strict mode, no `any`)
+- **Typography**: Inter (via `@expo-google-fonts/inter`)
+- **Icons**: `@expo/vector-icons` (Ionicons outline set)
+- **Styling**: Warm modern minimalism design tokens (`src/theme`) with automatic light & dark mode support
+- **Code Quality**: ESLint (`eslint-config-expo`) & Prettier
 
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+---
 
-## Get a fresh project
+## 📁 Project Architecture
 
-When you're ready, run:
+This project strictly follows the rules in [`PROJECT_RULES.md`](./PROJECT_RULES.md):
 
-```bash
-npm run reset-project
+```text
+├── assets/                     # App icons, splash screens, assets
+├── src/
+│   ├── app/                    # Expo Router routes
+│   │   ├── _layout.tsx         # Root layout (Inter font loading, splash screen, status bar)
+│   │   └── (tabs)/             # Tab navigator shell
+│   │       ├── _layout.tsx     # Bottom tab bar (styled with theme tokens)
+│   │       ├── index.tsx       # Map tab
+│   │       ├── reels.tsx       # Reels tab
+│   │       ├── favourites.tsx  # Favourites tab
+│   │       ├── chat.tsx        # Chat tab
+│   │       └── profile.tsx     # Profile tab
+│   ├── components/             # Reusable shared UI primitives
+│   │   └── placeholder-screen.tsx
+│   ├── config/                 # Centralized app configuration & tab copy
+│   │   ├── app.ts              # App name, tagline, tab metadata
+│   │   └── index.ts
+│   ├── features/               # Feature-sliced modules
+│   │   ├── map/                # Map discovery (components, api, types)
+│   │   ├── reels/              # Food reels feed (components, api, types)
+│   │   ├── favourites/         # Saved places (components, api, types)
+│   │   ├── chat/               # Conversations & messages (components, api, types)
+│   │   └── profile/            # User explorer profile (components, api, types)
+│   └── theme/                  # Design tokens & dynamic theme hook
+│       ├── tokens.ts           # Warm minimalist light & dark palettes, spacing, radius, fonts
+│       ├── use-theme.ts        # useTheme hook tracking system color scheme
+│       └── index.ts
+├── PROJECT_RULES.md            # Architecture, data access, and styling rules
+└── app.json                    # Expo configuration
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+---
 
-### Other setup steps
+## 🚀 Getting Started
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+### 1. Prerequisites
 
-## Learn more
+- [Node.js](https://nodejs.org/) (v18 or higher recommended)
+- [Expo Go](https://expo.dev/go) app installed on your iOS or Android device
 
-To learn more about developing your project with Expo, look at the following resources:
+### 2. Install Dependencies
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+```bash
+npm install
+```
 
-## Join the community
+### 3. Start the Development Server
 
-Join our community of developers creating universal apps.
+```bash
+npx expo start
+```
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+### 4. Open in Expo Go
+
+- **iOS**: Open the Camera app on your iPhone and scan the QR code displayed in your terminal (or press `s` to switch to Expo Go account login).
+- **Android**: Open the **Expo Go** app on your Android device and scan the QR code.
+- **Web**: Press `w` in the terminal to view in your web browser.
+
+---
+
+## 📜 Available Scripts
+
+| Command                        | Description                                 |
+| :----------------------------- | :------------------------------------------ |
+| `npm start` / `npx expo start` | Start the Expo development server           |
+| `npm run android`              | Launch on connected Android device/emulator |
+| `npm run ios`                  | Launch on iOS simulator (macOS required)    |
+| `npm run web`                  | Launch the app in your web browser          |
+| `npm run lint`                 | Run ESLint validation                       |
+| `npm run format`               | Format source code with Prettier            |
+| `npm run format:check`         | Check code formatting with Prettier         |
+| `npm run typecheck`            | Run TypeScript typecheck (`tsc --noEmit`)   |
+
+---
+
+## 🎨 Design Tokens
+
+- **Light Mode**:
+  - Background: `#FAF7F2`
+  - Surface: `#FFFFFF`
+  - Text: `#1F1B16`
+  - Text Muted: `#6B645C`
+  - Border: `#E8E2D9`
+  - Primary Accent: `#F26B1D` (Warm Orange)
+  - Success: `#2E9E5B`
+  - Danger: `#D64545`
+- **Dark Mode**: Warm dark hues (`#151311` background, `#1F1C18` surface, `#FAF7F2` text).
+- **Spacing Scale**: 4, 8, 12, 16, 24, 32
+- **Radius Scale**: 8, 12, 20

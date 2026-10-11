@@ -1,0 +1,96 @@
+export interface ColorPalette {
+  background: string;
+  surface: string;
+  surfaceSubtle: string;
+  text: string;
+  textMuted: string;
+  border: string;
+  primary: string;
+  primaryMuted: string;
+  success: string;
+  danger: string;
+  tabBarBackground: string;
+  tabBarBorder: string;
+  tabBarActive: string;
+  tabBarInactive: string;
+}
+
+export const lightColors: ColorPalette = {
+  background: '#FAF7F2',
+  surface: '#FFFFFF',
+  surfaceSubtle: '#F4EFEA',
+  text: '#1F1B16',
+  textMuted: '#6B645C',
+  border: '#E8E2D9',
+  primary: '#F26B1D',
+  primaryMuted: '#FDECE2',
+  success: '#2E9E5B',
+  danger: '#D64545',
+  tabBarBackground: '#FFFFFF',
+  tabBarBorder: '#E8E2D9',
+  tabBarActive: '#F26B1D',
+  tabBarInactive: '#6B645C',
+};
+
+export const darkColors: ColorPalette = {
+  background: '#151311',
+  surface: '#1F1C18',
+  surfaceSubtle: '#26221E',
+  text: '#FAF7F2',
+  textMuted: '#9B938A',
+  border: '#2E2924',
+  primary: '#F26B1D',
+  primaryMuted: '#3A261C',
+  success: '#34B76C',
+  danger: '#E25858',
+  tabBarBackground: '#1F1C18',
+  tabBarBorder: '#2E2924',
+  tabBarActive: '#F26B1D',
+  tabBarInactive: '#9B938A',
+};
+
+export const spacing = {
+  xs: 4,
+  sm: 8,
+  md: 12,
+  lg: 16,
+  xl: 24,
+  xxl: 32,
+} as const;
+
+export type SpacingScale = typeof spacing;
+
+export const radius = {
+  sm: 8,
+  md: 12,
+  lg: 20,
+} as const;
+
+export type RadiusScale = typeof radius;
+
+export const typography = {
+  fontFamily: {
+    regular: 'Inter_400Regular',
+    medium: 'Inter_500Medium',
+    semiBold: 'Inter_600SemiBold',
+    bold: 'Inter_700Bold',
+  },
+  sizes: {
+    xs: 12,
+    sm: 14,
+    base: 16,
+    lg: 18,
+    xl: 22,
+    xxl: 28,
+  },
+  lineHeights: {
+    xs: 16,
+    sm: 20,
+    base: 24,
+    lg: 26,
+    xl: 30,
+    xxl: 36,
+  },
+} as const;
+
+export type TypographyScale = typeof typography;
