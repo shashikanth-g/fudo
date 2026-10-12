@@ -1,6 +1,6 @@
 import React from 'react';
-import { MapPlaceholder } from '@/features/map/components/map-placeholder';
+import { MapScreenContent } from '@/features/map';
 
 export default function MapScreen() {
-  return <MapPlaceholder />;
+  return <MapScreenContent />;
 }
