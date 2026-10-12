@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { Stack } from 'expo-router';
+import React, { useEffect, useState } from 'react';
+import { Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -9,9 +9,64 @@ import {
   Inter_600SemiBold,
   Inter_700Bold,
 } from '@expo-google-fonts/inter';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { SessionProvider, useSession } from '@/features/auth';
 import { useTheme } from '@/theme';
 
 SplashScreen.preventAutoHideAsync();
+
+function RootNavigation({ fontsLoaded }: { fontsLoaded: boolean }) {
+  const { session, isLoading: isAuthLoading, onboarded } = useSession();
+  const segments = useSegments();
+  const router = useRouter();
+  const { isDark } = useTheme();
+
+  // Hide splash screen once fonts and auth session restoration are complete
+  useEffect(() => {
+    if (fontsLoaded && !isAuthLoading) {
+      SplashScreen.hideAsync();
+    }
+  }, [fontsLoaded, isAuthLoading]);
+
+  // Protected route navigation guard
+  useEffect(() => {
+    if (!fontsLoaded || isAuthLoading) return;
+
+    const inAuthGroup = segments[0] === '(auth)';
+    const currentScreen = segments[1];
+
+    if (!session) {
+      // 1. Unauthenticated users can only view screens in the (auth) group
+      if (!inAuthGroup) {
+        router.replace('/(auth)/welcome');
+      }
+    } else if (!onboarded) {
+      // 2. Authenticated users who haven't completed onboarding are routed to profile-setup
+      if (currentScreen !== 'profile-setup') {
+        router.replace('/(auth)/profile-setup');
+      }
+    } else {
+      // 3. Authenticated and onboarded users are routed away from (auth) to (tabs)
+      if (inAuthGroup) {
+        router.replace('/(tabs)');
+      }
+    }
+  }, [session, isAuthLoading, onboarded, segments, fontsLoaded, router]);
+
+  if (!fontsLoaded || isAuthLoading) {
+    return null;
+  }
+
+  return (
+    <>
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+      </Stack>
+    </>
+  );
+}
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
@@ -21,24 +76,23 @@ export default function RootLayout() {
     Inter_700Bold,
   });
 
-  const { isDark } = useTheme();
-
-  useEffect(() => {
-    if (fontsLoaded || fontError) {
-      SplashScreen.hideAsync();
-    }
-  }, [fontsLoaded, fontError]);
-
-  if (!fontsLoaded && !fontError) {
-    return null;
-  }
+  const [queryClient] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: {
+            retry: 1,
+            refetchOnWindowFocus: false,
+          },
+        },
+      })
+  );
 
   return (
-    <>
-      <StatusBar style={isDark ? 'light' : 'dark'} />
-      <Stack screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      </Stack>
-    </>
+    <QueryClientProvider client={queryClient}>
+      <SessionProvider>
+        <RootNavigation fontsLoaded={Boolean(fontsLoaded || fontError)} />
+      </SessionProvider>
+    </QueryClientProvider>
   );
 }

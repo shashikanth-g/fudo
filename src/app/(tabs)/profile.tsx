@@ -1,6 +1,6 @@
 import React from 'react';
-import { ProfilePlaceholder } from '@/features/profile/components/profile-placeholder';
+import { ProfileScreen } from '@/features/profile';
 
-export default function ProfileScreen() {
-  return <ProfilePlaceholder />;
+export default function ProfileRoute() {
+  return <ProfileScreen />;
 }

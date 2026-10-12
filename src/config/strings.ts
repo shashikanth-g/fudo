@@ -1,0 +1,122 @@
+/**
+ * Centralized strings for Fudo (Auth, Onboarding, and Profile).
+ * Adheres to PROJECT_RULES.md (no hardcoded UI text).
+ */
+
+export const strings = {
+  auth: {
+    welcome: {
+      createAccount: 'Create account',
+      logIn: 'Log in',
+    },
+    signUp: {
+      title: 'Join Fudo',
+      subtitle: 'Discover delicious food, save favorites, and connect with fellow foodies.',
+      emailLabel: 'Email',
+      emailPlaceholder: 'you@example.com',
+      passwordLabel: 'Password',
+      passwordPlaceholder: 'At least 8 characters',
+      confirmPasswordLabel: 'Confirm Password',
+      confirmPasswordPlaceholder: 'Re-enter your password',
+      roleLabel: 'I am joining as',
+      roleUserTitle: "I'm a food lover",
+      roleUserDescription: 'Discover, bookmark, and review the best food around.',
+      roleOwnerTitle: 'I own a food place',
+      roleOwnerDescription: 'Our team will verify your place.',
+      submitButton: 'Create account',
+      alreadyHaveAccount: 'Already have an account?',
+      logInLink: 'Log in',
+      confirmationTitle: 'Check your email',
+      confirmationMessage: 'Check your email to confirm your account, then log in.',
+      goToLogInButton: 'Go to Log in',
+    },
+    logIn: {
+      title: 'Welcome back',
+      subtitle: 'Log in to continue your food discovery journey.',
+      emailLabel: 'Email',
+      emailPlaceholder: 'you@example.com',
+      passwordLabel: 'Password',
+      passwordPlaceholder: 'Enter your password',
+      forgotPassword: 'Forgot password?',
+      forgotPasswordComingSoon: 'Password reset is coming soon.',
+      submitButton: 'Log in',
+      noAccount: "Don't have an account?",
+      signUpLink: 'Sign up',
+    },
+    profileSetup: {
+      title: 'Set up your profile',
+      subtitle: 'Personalize how fellow food lovers will see you on Fudo.',
+      usernameLabel: 'Username',
+      usernamePlaceholder: 'e.g. foodlover99',
+      usernameHint: '3-30 characters: lowercase letters, numbers, underscores, and dots.',
+      displayNameLabel: 'Display Name',
+      displayNamePlaceholder: 'Your full name or nickname',
+      bioLabel: 'Bio (optional)',
+      bioPlaceholder: 'A few words about your favorite cravings...',
+      submitButton: 'Complete Setup',
+      logOutButton: 'Log out / use a different account',
+      logOutDialog: {
+        title: 'Log out of Fudo?',
+        message: 'Are you sure you want to log out and use a different account?',
+        confirm: 'Log out',
+        cancel: 'Cancel',
+      },
+    },
+    validation: {
+      emailRequired: 'Email is required.',
+      emailInvalid: 'Please enter a valid email address.',
+      passwordRequired: 'Password is required.',
+      passwordTooShort: 'Password must be at least 8 characters.',
+      passwordMismatch: 'Passwords do not match.',
+      roleRequired: 'Please choose an account type.',
+      usernameRequired: 'Username is required.',
+      usernameInvalid:
+        'Username must be 3-30 characters with lowercase letters, numbers, underscores, or dots.',
+      usernameTaken: 'This username is already taken. Please choose another one.',
+      displayNameRequired: 'Display name is required.',
+      displayNameTooLong: 'Display name cannot exceed 50 characters.',
+      bioTooLong: 'Bio cannot exceed 200 characters.',
+    },
+    errors: {
+      invalidCredentials: 'Invalid email or password. Please try again.',
+      userAlreadyExists: 'An account with this email already exists.',
+      weakPassword: 'Password is too weak. Please use at least 8 characters.',
+      tooManyRequests: 'Too many attempts. Please wait a moment and try again.',
+      networkError: 'Network error. Please check your internet connection.',
+      emailNotConfirmed: 'Check your email to confirm your account, then log in.',
+      accountNotFound: 'Your account could not be found. Please create it again.',
+      generic: 'An unexpected error occurred. Please try again.',
+    },
+  },
+  profile: {
+    stats: {
+      posts: 'Posts',
+      followers: 'Followers',
+      following: 'Following',
+      likes: 'Likes',
+    },
+    accountTypes: {
+      user: 'Food Lover',
+      owner: 'Food Place Owner',
+    },
+    verifiedBadge: 'Verified',
+    logOutButton: 'Log out',
+    logOutDialog: {
+      title: 'Log out of Fudo?',
+      message: 'You will need to sign back in to access your profile and saved favorites.',
+      confirm: 'Log out',
+      cancel: 'Cancel',
+    },
+    loadingProfile: 'Loading profile...',
+    errorLoading: 'Failed to load profile.',
+    retry: 'Retry',
+    emptyBio: 'No bio added yet.',
+  },
+  common: {
+    loading: 'Loading...',
+    ok: 'OK',
+    cancel: 'Cancel',
+  },
+} as const;
+
+export default strings;
