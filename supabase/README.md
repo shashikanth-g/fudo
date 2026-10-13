@@ -18,28 +18,71 @@ Execute the SQL files in `supabase/migrations/` in the following numerical order
 | **4** | [`004_seed_sample_data.sql`](./migrations/004_seed_sample_data.sql)                 | Seeds 12 realistic sample food places in Bengaluru (Indiranagar, Koramangala, Jayanagar, Malleshwaram, MG Road, Whitefield) and 10 popular dishes linked via `place_dishes`.                                                    |
 | **5** | [`005_trigger_dashboard_bypass.sql`](./migrations/005_trigger_dashboard_bypass.sql) | Redefines `protect_profile_columns()` and `protect_place_columns()` to allow direct changes from Supabase Dashboard / SQL Editor (no API login) and `service_role`, while maintaining strict restrictions on app users.         |
 | **6** | [`006_security_fixes.sql`](./migrations/006_security_fixes.sql)                     | Implements nested-trigger bypass (`pg_trigger_depth() > 1`), locks `place_id`/`user_id` on reviews, enforces `status = 'pending'` on claims, anonymizes usernames (`fudo_` + hex), and refreshes least-privilege grants.        |
+| **7** | [`007_search_v2.sql`](./migrations/007_search_v2.sql)                               | Search v2: `is_open_now()` helper (supports overnight shifts, Asia/Kolkata timezone), `search_places()` v2 with `diets` & `open_now` filters and `place_lat`/`place_lng`/`is_open` outputs, `search_suggestions()` RPC, and `display_name <= 50` limit. |
+
+---
+
+## ⏰ Place Timings JSONB Format (`places.timings`)
+
+Operating schedules for food places are stored in the `places.timings` `jsonb` column:
+
+```json
+{
+  "open": "12:00",
+  "close": "01:00",
+  "days": ["Everyday"]
+}
+```
+
+- **`open`**: Opening time string in 24-hour format `"HH:MI"` (e.g. `"07:30"`, `"12:00"`, `"16:00"`).
+- **`close`**: Closing time string in 24-hour format `"HH:MI"` (e.g. `"21:00"`, `"22:30"`, `"01:00"`, `"00:00"`). Ranges passing midnight (where `close` is earlier than `open`) are supported.
+- **`days`**: JSON array of day strings (e.g. `["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]` or `["Everyday"]`).
+- **Timezone**: Evaluated in `Asia/Kolkata` timezone (per-place timezones come later).
+- **Unknown status**: If `timings` is `null` or empty (`{}`), `is_open_now()` returns `null` (unknown).
 
 ---
 
 ## 🧪 How to Test
 
-After executing the 6 SQL files in the Supabase SQL Editor, verify the setup with these test queries:
+After executing the SQL files in the Supabase SQL Editor, verify the setup with these test queries:
 
-### 1. Test Geospatial Search (`search_places`)
+### 1. Test Geospatial Search v2 (`search_places`)
 
 In the SQL Editor, execute:
 
 ```sql
--- Search places within 10 km of Indiranagar (lat: 12.9784, lng: 77.6408)
-select *
+-- Search places within 10 km of Indiranagar that are currently open and serve veg
+select id, name, place_type, diet_type, is_open, place_lat, place_lng, distance_m, quality_score
 from public.search_places(
   lat := 12.9784,
   lng := 77.6408,
-  radius_m := 10000
+  radius_m := 10000,
+  diets := array['veg', 'both'],
+  open_now := true
 );
 ```
 
-### 2. Test Text & Dish Matching
+### 2. Test Autocomplete Search Suggestions (`search_suggestions`)
+
+```sql
+-- Autocomplete suggestions for 'dosa' (returns matching dishes first, then places)
+select * from public.search_suggestions('dosa', 8);
+
+-- Autocomplete suggestions for 'ind'
+select * from public.search_suggestions('ind', 5);
+```
+
+### 3. Test Open Now Helper (`is_open_now`)
+
+```sql
+-- Test overnight hours at 00:30 on Tuesday (open 12:00 to 01:00 Everyday)
+select public.is_open_now(
+  '{"open": "12:00", "close": "01:00", "days": ["Everyday"]}'::jsonb,
+  '2026-10-13 00:30:00+05:30'::timestamptz
+); -- Returns true
+```
+
+### 4. Test Text & Dish Matching
 
 ```sql
 -- Search places matching 'Dosa' (matches both place names and linked dishes)
@@ -51,7 +94,7 @@ from public.search_places(
 );
 ```
 
-### 3. Verify RLS Enforcement
+### 5. Verify RLS Enforcement
 
 ```sql
 -- Verify that direct queries to admins are blocked

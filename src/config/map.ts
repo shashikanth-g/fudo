@@ -35,3 +35,42 @@ export const PRICE_TIER_LABELS: Record<PriceTier, string> = {
   4: '₹200-500',
   5: '₹500+',
 };
+
+export interface CategoryOption {
+  id: PlaceType | 'all';
+  label: string;
+}
+
+export const CATEGORY_OPTIONS: CategoryOption[] = [
+  { id: 'all', label: 'All' },
+  { id: 'street_food', label: 'Street Food' },
+  { id: 'cafe', label: 'Cafe' },
+  { id: 'restaurant', label: 'Restaurant' },
+  { id: 'resto_bar', label: 'Resto-bar' },
+  { id: 'bakery_desserts', label: 'Bakery & Desserts' },
+  { id: 'beverages', label: 'Beverages' },
+  { id: 'fast_food', label: 'Fast Food' },
+];
+
+export interface DietOption {
+  id: 'veg' | 'non_veg' | 'both';
+  label: string;
+}
+
+export const DIET_OPTIONS: DietOption[] = [
+  { id: 'veg', label: 'Veg' },
+  { id: 'non_veg', label: 'Non-veg' },
+  { id: 'both', label: 'Both' },
+];
+
+export interface RatingOption {
+  id: number;
+  label: string;
+}
+
+export const RATING_OPTIONS: RatingOption[] = [
+  { id: 0, label: 'Any' },
+  { id: 3.5, label: '3.5+' },
+  { id: 4, label: '4+' },
+  { id: 4.5, label: '4.5+' },
+];

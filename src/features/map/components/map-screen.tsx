@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Keyboard,
   Linking,
   Platform,
   RefreshControl,
@@ -17,12 +18,21 @@ import { Button, SegmentedControl } from '@/components';
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_DELTA, strings } from '@/config';
 import { checkBackend, HealthStatus } from '@/lib/health';
 import { useTheme } from '@/theme';
-import { useNearbyPlaces, useUserLocation } from '../hooks';
+import {
+  useMapFilters,
+  useNearbyPlaces,
+  useUserLocation,
+} from '../hooks';
 import { PlaceItem } from '../types';
 import { calculateRadiusFromRegion } from '../utils';
+import { CategoryChips } from './category-chips';
+import { FilterRow } from './filter-row';
+import { FiltersSheet } from './filters-sheet';
 import { PlaceCard } from './place-card';
 import { PlaceCardSkeleton } from './place-card-skeleton';
 import { PlaceMarker } from './place-marker';
+import { PriceSheet } from './price-sheet';
+import { SearchBar } from './search-bar';
 
 type ViewMode = 'map' | 'list';
 
@@ -33,7 +43,14 @@ export function MapScreenContent() {
   const [viewMode, setViewMode] = useState<ViewMode>('map');
   const [health, setHealth] = useState<HealthStatus | null>(null);
 
-  // Initial center defaults to Bengaluru
+  // Filters hook
+  const filters = useMapFilters();
+
+  // Bottom sheets
+  const [showPriceSheet, setShowPriceSheet] = useState(false);
+  const [showFiltersSheet, setShowFiltersSheet] = useState(false);
+
+  // Search center & radius
   const [searchCenter, setSearchCenter] = useState(DEFAULT_MAP_CENTER);
   const [radiusM, setRadiusM] = useState<number>(5000);
 
@@ -50,7 +67,35 @@ export function MapScreenContent() {
   const userLocation = useUserLocation();
   const hasCenteredOnUser = useRef(false);
 
-  // Fetch nearby places
+  // When text query is set, search radius is 20 km (20000 m)
+  const isTextQueryActive = filters.query.trim().length > 0;
+  const effectiveRadiusM = isTextQueryActive ? 20000 : radiusM;
+
+  // Build options for useNearbyPlaces
+  const queryTypes = useMemo(() => {
+    return filters.selectedType !== 'all' ? [filters.selectedType] : null;
+  }, [filters.selectedType]);
+
+  const nearbyOptions = useMemo(
+    () => ({
+      q: filters.query,
+      types: queryTypes,
+      tiers: filters.tiers.length > 0 ? filters.tiers : null,
+      diets: filters.diets.length > 0 ? filters.diets : null,
+      minRating: filters.minRating > 0 ? filters.minRating : undefined,
+      openNow: filters.openNow,
+    }),
+    [
+      filters.query,
+      queryTypes,
+      filters.tiers,
+      filters.diets,
+      filters.minRating,
+      filters.openNow,
+    ]
+  );
+
+  // Fetch nearby places with keepPreviousData
   const {
     places,
     isLoading,
@@ -60,7 +105,38 @@ export function MapScreenContent() {
     hasNextPage,
     isFetchingNextPage,
     fetchNextPage,
-  } = useNearbyPlaces(searchCenter, radiusM);
+  } = useNearbyPlaces(searchCenter, effectiveRadiusM, nearbyOptions);
+
+  // Fit map coordinates when a text query yields results
+  const lastFittedQueryRef = useRef<string>('');
+
+  useEffect(() => {
+    const trimmed = filters.query.trim();
+    if (trimmed.length > 0 && places.length > 0) {
+      if (lastFittedQueryRef.current !== trimmed) {
+        lastFittedQueryRef.current = trimmed;
+        const coords = places
+          .filter(
+            p =>
+              (p.place_lat ?? p.latitude) != null &&
+              (p.place_lng ?? p.longitude) != null
+          )
+          .map(p => ({
+            latitude: (p.place_lat ?? p.latitude) as number,
+            longitude: (p.place_lng ?? p.longitude) as number,
+          }));
+
+        if (coords.length > 0) {
+          mapRef.current?.fitToCoordinates(coords, {
+            edgePadding: { top: 120, right: 40, bottom: 140, left: 40 },
+            animated: true,
+          });
+        }
+      }
+    } else if (trimmed.length === 0) {
+      lastFittedQueryRef.current = '';
+    }
+  }, [filters.query, places]);
 
   // Backend health check (dev-only)
   useEffect(() => {
@@ -123,6 +199,7 @@ export function MapScreenContent() {
     setRadiusM(5000);
     setShowSearchAreaBtn(false);
     setSelectedPlace(null);
+    filters.reset();
     mapRef.current?.animateToRegion(
       {
         ...DEFAULT_MAP_CENTER,
@@ -130,23 +207,24 @@ export function MapScreenContent() {
       },
       600
     );
-  }, []);
+  }, [filters]);
 
   // Handle region change to show "Search this area" button
   const handleRegionChangeComplete = useCallback(
     (region: Region) => {
       setCurrentRegion(region);
 
-      // Check distance from current search center
-      const latDiff = Math.abs(region.latitude - searchCenter.latitude);
-      const lngDiff = Math.abs(region.longitude - searchCenter.longitude);
+      // Only show "Search this area" if no active text query is driving the search
+      if (!isTextQueryActive) {
+        const latDiff = Math.abs(region.latitude - searchCenter.latitude);
+        const lngDiff = Math.abs(region.longitude - searchCenter.longitude);
 
-      // If user moved significantly (approx 400m+ or zoomed), show search button
-      if (latDiff > 0.004 || lngDiff > 0.004) {
-        setShowSearchAreaBtn(true);
+        if (latDiff > 0.004 || lngDiff > 0.004) {
+          setShowSearchAreaBtn(true);
+        }
       }
     },
-    [searchCenter]
+    [searchCenter, isTextQueryActive]
   );
 
   // Trigger search around new visible region
@@ -180,49 +258,153 @@ export function MapScreenContent() {
     [navigateToPlace, spacing.md]
   );
 
+  // Results header text
+  const resultsHeaderText = useMemo(() => {
+    const trimmed = filters.query.trim();
+    if (trimmed.length > 0) {
+      return places.length === 1
+        ? strings.map.placeForQuery.replace('{query}', trimmed)
+        : strings.map.placesForQuery
+            .replace('{count}', String(places.length))
+            .replace('{query}', trimmed);
+    }
+    if (filters.hasActiveFilters) {
+      return places.length === 1
+        ? strings.map.placeFound
+        : strings.map.placesFound.replace('{count}', String(places.length));
+    }
+    return null;
+  }, [filters.query, filters.hasActiveFilters, places.length]);
+
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      {/* Top Bar with Segmented Control */}
+      {/* Top Header Controls (Visible in both Map and List views) */}
       <View
         style={[
           styles.topBar,
           {
             backgroundColor: colors.surface,
             borderBottomColor: colors.border,
-            paddingTop: Platform.OS === 'ios' ? 54 : 42,
-            paddingBottom: spacing.sm,
-            paddingHorizontal: spacing.md,
+            paddingTop: Platform.OS === 'ios' ? 52 : 38,
+            paddingBottom: spacing.xs,
           },
         ]}
       >
-        <SegmentedControl<ViewMode>
-          options={[
-            {
-              value: 'map',
-              label: strings.map.tabs.map,
-              icon: (
-                <Ionicons
-                  name="map-outline"
-                  size={16}
-                  color={viewMode === 'map' ? colors.primary : colors.textMuted}
-                />
-              ),
-            },
-            {
-              value: 'list',
-              label: strings.map.tabs.list,
-              icon: (
-                <Ionicons
-                  name="list-outline"
-                  size={16}
-                  color={viewMode === 'list' ? colors.primary : colors.textMuted}
-                />
-              ),
-            },
-          ]}
-          selected={viewMode}
-          onChange={setViewMode}
-        />
+        {/* 1. Search Bar */}
+        <View style={{ paddingHorizontal: spacing.md, marginBottom: spacing.xs }}>
+          <SearchBar
+            value={filters.query}
+            onChangeText={filters.setQuery}
+            onSubmit={filters.setQuery}
+            onClear={filters.clearQuery}
+          />
+        </View>
+
+        {/* 2. Category Chips Row */}
+        <View style={{ marginBottom: spacing.xs }}>
+          <CategoryChips
+            selectedType={filters.selectedType}
+            onSelectType={filters.setSelectedType}
+          />
+        </View>
+
+        {/* 3. Filter Row & Map/List Toggle */}
+        <View style={[styles.filterAndToggleRow, { paddingHorizontal: spacing.md }]}>
+          <FilterRow
+            openNow={filters.openNow}
+            onToggleOpenNow={filters.toggleOpenNow}
+            selectedTiersCount={filters.tiers.length}
+            onPressPrice={() => setShowPriceSheet(true)}
+            activeCount={filters.activeCount}
+            onPressFilters={() => setShowFiltersSheet(true)}
+          />
+
+          <View style={styles.toggleWrapper}>
+            <SegmentedControl<ViewMode>
+              options={[
+                {
+                  value: 'map',
+                  label: strings.map.tabs.map,
+                  icon: (
+                    <Ionicons
+                      name="map-outline"
+                      size={14}
+                      color={viewMode === 'map' ? colors.primary : colors.textMuted}
+                    />
+                  ),
+                },
+                {
+                  value: 'list',
+                  label: strings.map.tabs.list,
+                  icon: (
+                    <Ionicons
+                      name="list-outline"
+                      size={14}
+                      color={viewMode === 'list' ? colors.primary : colors.textMuted}
+                    />
+                  ),
+                },
+              ]}
+              selected={viewMode}
+              onChange={setViewMode}
+            />
+          </View>
+        </View>
+
+        {/* 4. Results Header (Active Query or Filters) */}
+        {resultsHeaderText && (
+          <View
+            style={[
+              styles.resultsHeaderRow,
+              {
+                paddingHorizontal: spacing.md,
+                paddingTop: spacing.xs,
+              },
+            ]}
+          >
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.resultsHeaderText,
+                {
+                  color: colors.textMuted,
+                  fontFamily: typography.fontFamily.medium,
+                  fontSize: typography.sizes.xs,
+                  flex: 1,
+                },
+              ]}
+            >
+              {resultsHeaderText}
+            </Text>
+
+            <TouchableOpacity
+              onPress={isTextQueryActive ? filters.clearQuery : filters.reset}
+              accessibilityRole="button"
+              accessibilityLabel={strings.map.clearFilters}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              style={styles.clearHeaderBtn}
+            >
+              <Ionicons
+                name="close-circle"
+                size={16}
+                color={colors.textMuted}
+                style={{ marginRight: 2 }}
+              />
+              <Text
+                style={[
+                  styles.clearHeaderText,
+                  {
+                    color: colors.primary,
+                    fontFamily: typography.fontFamily.semiBold,
+                    fontSize: typography.sizes.xs,
+                  },
+                ]}
+              >
+                {isTextQueryActive ? strings.map.clearSearch : strings.map.clearFilters}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         {/* Location Denied Banner */}
         {userLocation.status === 'denied' && (
@@ -235,6 +417,7 @@ export function MapScreenContent() {
                 borderRadius: radius.md,
                 paddingVertical: spacing.xs,
                 paddingHorizontal: spacing.sm,
+                marginHorizontal: spacing.md,
                 marginTop: spacing.xs,
               },
             ]}
@@ -295,7 +478,10 @@ export function MapScreenContent() {
               ...DEFAULT_MAP_DELTA,
             }}
             onRegionChangeComplete={handleRegionChangeComplete}
-            onPress={() => setSelectedPlace(null)}
+            onPress={() => {
+              setSelectedPlace(null);
+              Keyboard.dismiss();
+            }}
           >
             {places.map(place => (
               <PlaceMarker
@@ -307,8 +493,8 @@ export function MapScreenContent() {
             ))}
           </MapView>
 
-          {/* Floating "Search this area" Button */}
-          {showSearchAreaBtn && (
+          {/* Floating "Search this area" Button (Hidden during text query) */}
+          {showSearchAreaBtn && !isTextQueryActive && (
             <View style={styles.floatingSearchWrapper}>
               <TouchableOpacity
                 activeOpacity={0.85}
@@ -323,10 +509,6 @@ export function MapScreenContent() {
                     borderRadius: radius.full,
                     paddingVertical: spacing.xs + 2,
                     paddingHorizontal: spacing.md,
-                    shadowColor: '#000000',
-                    shadowOffset: { width: 0, height: 2 },
-                    shadowOpacity: 0.15,
-                    shadowRadius: 4,
                     elevation: 4,
                   },
                 ]}
@@ -366,10 +548,6 @@ export function MapScreenContent() {
                 borderColor: colors.border,
                 borderRadius: radius.full,
                 bottom: selectedPlace ? 140 : 36,
-                shadowColor: '#000000',
-                shadowOffset: { width: 0, height: 2 },
-                shadowOpacity: 0.15,
-                shadowRadius: 4,
                 elevation: 4,
               },
             ]}
@@ -392,7 +570,7 @@ export function MapScreenContent() {
             </View>
           )}
 
-          {/* Map Empty / Error floating indicator */}
+          {/* Map Empty / Filters State floating indicator */}
           {!isLoading && places.length === 0 && !selectedPlace && (
             <View
               style={[
@@ -401,13 +579,9 @@ export function MapScreenContent() {
                   backgroundColor: colors.surface,
                   borderColor: colors.border,
                   borderRadius: radius.full,
-                  paddingVertical: spacing.xs,
+                  paddingVertical: spacing.xs + 2,
                   paddingHorizontal: spacing.md,
-                  shadowColor: '#000000',
-                  shadowOffset: { width: 0, height: 2 },
-                  shadowOpacity: 0.1,
-                  shadowRadius: 4,
-                  elevation: 3,
+                  elevation: 4,
                 },
               ]}
             >
@@ -421,7 +595,9 @@ export function MapScreenContent() {
                   },
                 ]}
               >
-                {strings.map.emptyTitle}
+                {filters.hasActiveFilters
+                  ? strings.map.noPlacesFound
+                  : strings.map.emptyTitle}
               </Text>
             </View>
           )}
@@ -433,6 +609,8 @@ export function MapScreenContent() {
             data={places}
             keyExtractor={item => item.id}
             renderItem={renderPlaceItem}
+            keyboardDismissMode="on-drag"
+            keyboardShouldPersistTaps="handled"
             contentContainerStyle={[styles.listContent, { padding: spacing.md }]}
             onEndReached={() => {
               if (hasNextPage && !isFetchingNextPage) {
@@ -482,7 +660,50 @@ export function MapScreenContent() {
                     style={{ marginTop: spacing.md }}
                   />
                 </View>
+              ) : filters.hasActiveFilters ? (
+                /* Search / Filter Empty State */
+                <View style={styles.stateCenter}>
+                  <Ionicons
+                    name="search-outline"
+                    size={48}
+                    color={colors.textMuted}
+                    style={{ marginBottom: spacing.sm }}
+                  />
+                  <Text
+                    style={[
+                      styles.stateTitle,
+                      {
+                        color: colors.text,
+                        fontFamily: typography.fontFamily.bold,
+                        fontSize: typography.sizes.lg,
+                        marginBottom: spacing.xs,
+                      },
+                    ]}
+                  >
+                    {strings.map.noPlacesFound}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.stateSubtitle,
+                      {
+                        color: colors.textMuted,
+                        fontFamily: typography.fontFamily.regular,
+                        fontSize: typography.sizes.sm,
+                        marginBottom: spacing.lg,
+                        textAlign: 'center',
+                      },
+                    ]}
+                  >
+                    {strings.map.noPlacesFoundTips}
+                  </Text>
+                  <Button
+                    title={strings.map.clearFilters}
+                    onPress={filters.reset}
+                    variant="primary"
+                  />
+                </View>
               ) : (
+                /* Default Location Empty State */
                 <View style={styles.stateCenter}>
                   <Ionicons
                     name="restaurant-outline"
@@ -536,6 +757,24 @@ export function MapScreenContent() {
         </View>
       )}
 
+      {/* Price Bottom Sheet */}
+      <PriceSheet
+        visible={showPriceSheet}
+        selectedTiers={filters.tiers}
+        onApply={filters.setTiers}
+        onClose={() => setShowPriceSheet(false)}
+      />
+
+      {/* Full Filters Bottom Sheet */}
+      <FiltersSheet
+        visible={showFiltersSheet}
+        tiers={filters.tiers}
+        diets={filters.diets}
+        minRating={filters.minRating}
+        onApply={filters.applyFilters}
+        onClose={() => setShowFiltersSheet(false)}
+      />
+
       {/* Dev-only Backend Status Line */}
       {__DEV__ && health !== null && (
         <View
@@ -572,8 +811,29 @@ const styles = StyleSheet.create({
   },
   topBar: {
     borderBottomWidth: 1,
-    zIndex: 10,
+    zIndex: 20,
   },
+  filterAndToggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  toggleWrapper: {
+    width: 140,
+    marginLeft: 8,
+  },
+  resultsHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingBottom: 4,
+  },
+  resultsHeaderText: {},
+  clearHeaderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  clearHeaderText: {},
   locationBanner: {
     flexDirection: 'row',
     alignItems: 'center',

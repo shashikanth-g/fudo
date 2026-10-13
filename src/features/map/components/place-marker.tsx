@@ -18,15 +18,18 @@ export const PlaceMarker = memo(function PlaceMarker({
 }: PlaceMarkerProps) {
   const { colors } = useTheme();
 
-  if (place.latitude == null || place.longitude == null) {
+  const markerLat = place.place_lat ?? place.latitude;
+  const markerLng = place.place_lng ?? place.longitude;
+
+  if (markerLat == null || markerLng == null) {
     return null;
   }
 
   return (
     <Marker
       coordinate={{
-        latitude: place.latitude,
-        longitude: place.longitude,
+        latitude: markerLat,
+        longitude: markerLng,
       }}
       tracksViewChanges={false}
       onPress={e => {
@@ -41,11 +44,6 @@ export const PlaceMarker = memo(function PlaceMarker({
           {
             backgroundColor: isSelected ? colors.primary : colors.surface,
             borderColor: colors.primary,
-            shadowColor: '#000000',
-            shadowOffset: { width: 0, height: 2 },
-            shadowOpacity: 0.25,
-            shadowRadius: 3,
-            elevation: 4,
             transform: [{ scale: isSelected ? 1.2 : 1.0 }],
           },
         ]}
@@ -53,7 +51,7 @@ export const PlaceMarker = memo(function PlaceMarker({
         <Ionicons
           name="restaurant"
           size={13}
-          color={isSelected ? '#FFFFFF' : colors.primary}
+          color={isSelected ? colors.surface : colors.primary}
         />
       </View>
     </Marker>
@@ -68,5 +66,6 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
+    elevation: 4,
   },
 });

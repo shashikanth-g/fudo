@@ -133,7 +133,7 @@ export interface Follow {
 }
 
 /**
- * search_places RPC Parameters
+ * search_places RPC Parameters (Search v2)
  */
 export interface SearchPlacesParams {
   q?: string | null;
@@ -145,10 +145,12 @@ export interface SearchPlacesParams {
   min_rating?: number;
   page_size?: number;
   page_offset?: number;
+  diets?: DietType[] | null;
+  open_now?: boolean;
 }
 
 /**
- * search_places RPC Result Row
+ * search_places RPC Result Row (Search v2)
  */
 export interface SearchPlacesResult {
   id: string;
@@ -157,9 +159,37 @@ export interface SearchPlacesResult {
   address: string | null;
   cover_url: string | null;
   price_tier: PriceTier | null;
+  diet_type: DietType | null;
   rating_avg: number;
   rating_count: number;
   distance_m: number | null;
   quality_score: number;
   is_owner_verified: boolean;
+  is_open: boolean | null;
+  place_lat: number | null;
+  place_lng: number | null;
 }
+
+/**
+ * search_suggestions RPC Types
+ */
+export type SearchSuggestionKind = 'dish' | 'place';
+
+export interface SearchSuggestionResult {
+  kind: SearchSuggestionKind;
+  label: string;
+}
+
+export interface SearchSuggestionsParams {
+  q: string;
+  max_items?: number;
+}
+
+/**
+ * is_open_now Helper Parameters
+ */
+export interface IsOpenNowParams {
+  timings: PlaceTimings | null;
+  at_time?: string;
+}
+

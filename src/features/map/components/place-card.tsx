@@ -39,6 +39,12 @@ export const PlaceCard = memo(function PlaceCard({
     : strings.map.newBadge;
 
   const isCompact = variant === 'compact';
+  const openStatusText =
+    place.is_open !== null
+      ? place.is_open
+        ? strings.map.openBadge
+        : strings.map.closedBadge
+      : null;
 
   return (
     <TouchableOpacity
@@ -47,7 +53,9 @@ export const PlaceCard = memo(function PlaceCard({
       accessibilityRole="button"
       accessibilityLabel={`${place.name}, ${typeLabel}, ${
         hasRating ? `Rating ${ratingText}` : ratingText
-      }${formattedDistance ? `, ${formattedDistance}` : ''}`}
+      }${openStatusText ? `, ${openStatusText}` : ''}${
+        formattedDistance ? `, ${formattedDistance}` : ''
+      }`}
       style={[
         styles.card,
         {
@@ -55,10 +63,6 @@ export const PlaceCard = memo(function PlaceCard({
           borderColor: colors.border,
           borderRadius: radius.lg,
           padding: isCompact ? spacing.sm : spacing.md,
-          shadowColor: '#000000',
-          shadowOffset: { width: 0, height: 2 },
-          shadowOpacity: isCompact ? 0.12 : 0.05,
-          shadowRadius: isCompact ? 8 : 4,
           elevation: isCompact ? 5 : 2,
         },
         style,
@@ -144,7 +148,7 @@ export const PlaceCard = memo(function PlaceCard({
           ) : null}
         </View>
 
-        {/* Category & Price */}
+        {/* Category, Price, and Open/Closed Status */}
         <View style={[styles.metaRow, { marginTop: 2 }]}>
           <Text
             numberOfLines={1}
@@ -154,12 +158,53 @@ export const PlaceCard = memo(function PlaceCard({
                 color: colors.textMuted,
                 fontFamily: typography.fontFamily.regular,
                 fontSize: typography.sizes.sm,
+                flexShrink: 1,
               },
             ]}
           >
             {typeLabel}
             {priceLabel ? ` • ${priceLabel}` : ''}
           </Text>
+
+          {/* Open now / Closed tag */}
+          {place.is_open !== null && (
+            <View
+              style={[
+                styles.openBadge,
+                {
+                  backgroundColor: colors.surfaceSubtle,
+                  borderColor: place.is_open ? colors.success : colors.danger,
+                  borderRadius: radius.full,
+                  paddingHorizontal: spacing.xs + 2,
+                  paddingVertical: 1,
+                  marginLeft: spacing.xs,
+                },
+              ]}
+            >
+              <View
+                style={[
+                  styles.openDot,
+                  {
+                    backgroundColor: place.is_open ? colors.success : colors.danger,
+                    borderRadius: radius.full,
+                    marginRight: 4,
+                  },
+                ]}
+              />
+              <Text
+                style={[
+                  styles.openBadgeText,
+                  {
+                    color: place.is_open ? colors.success : colors.danger,
+                    fontFamily: typography.fontFamily.medium,
+                    fontSize: typography.sizes.xs,
+                  },
+                ]}
+              >
+                {place.is_open ? strings.map.openBadge : strings.map.closedBadge}
+              </Text>
+            </View>
+          )}
         </View>
 
         {/* Rating and Distance */}
@@ -179,7 +224,7 @@ export const PlaceCard = memo(function PlaceCard({
               <Ionicons
                 name="star"
                 size={12}
-                color="#F59E0B"
+                color={colors.primary}
                 style={{ marginRight: 4 }}
               />
             ) : null}
@@ -281,6 +326,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   metaText: {},
+  openBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+  },
+  openDot: {
+    width: 6,
+    height: 6,
+  },
+  openBadgeText: {},
   bottomRow: {
     flexDirection: 'row',
     alignItems: 'center',
