@@ -19,6 +19,7 @@ Execute the SQL files in `supabase/migrations/` in the following numerical order
 | **5** | [`005_trigger_dashboard_bypass.sql`](./migrations/005_trigger_dashboard_bypass.sql) | Redefines `protect_profile_columns()` and `protect_place_columns()` to allow direct changes from Supabase Dashboard / SQL Editor (no API login) and `service_role`, while maintaining strict restrictions on app users.         |
 | **6** | [`006_security_fixes.sql`](./migrations/006_security_fixes.sql)                     | Implements nested-trigger bypass (`pg_trigger_depth() > 1`), locks `place_id`/`user_id` on reviews, enforces `status = 'pending'` on claims, anonymizes usernames (`fudo_` + hex), and refreshes least-privilege grants.        |
 | **7** | [`007_search_v2.sql`](./migrations/007_search_v2.sql)                               | Search v2: `is_open_now()` helper (supports overnight shifts, Asia/Kolkata timezone), `search_places()` v2 with `diets` & `open_now` filters and `place_lat`/`place_lng`/`is_open` outputs, `search_suggestions()` RPC, and `display_name <= 50` limit. |
+| **8** | [`008_place_profile.sql`](./migrations/008_place_profile.sql)                       | Place profile RPCs: `get_place_details(p_place_id)` (detailed place info, aggregated taste/value/hygiene ratings, open status, owner verified, lat/lng) and `get_place_reviews(p_place_id, p_page_size, p_page_offset)` (paginated reviews with reviewer profile and owner reply). |
 
 ---
 
@@ -99,6 +100,28 @@ from public.search_places(
 ```sql
 -- Verify that direct queries to admins are blocked
 select * from public.admins;
+```
+
+### 6. Test Place Details RPC (`get_place_details`)
+
+```sql
+-- Retrieve complete place profile details, dimension averages, and status
+select *
+from public.get_place_details(
+  (select id from public.places where status = 'approved' limit 1)
+);
+```
+
+### 7. Test Place Reviews RPC (`get_place_reviews`)
+
+```sql
+-- Retrieve paginated reviews (newest first) with reviewer profile and owner reply
+select *
+from public.get_place_reviews(
+  p_place_id := (select id from public.places where status = 'approved' limit 1),
+  p_page_size := 10,
+  p_page_offset := 0
+);
 ```
 
 ---

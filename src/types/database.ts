@@ -97,6 +97,13 @@ export interface PlaceDish {
   updated_at: string;
 }
 
+export interface PlaceDishWithDetails {
+  dish_id: string;
+  name: string;
+  price_tier: PriceTier | null;
+  is_popular: boolean;
+}
+
 export interface Review {
   id: string;
   place_id: string;
@@ -192,4 +199,62 @@ export interface IsOpenNowParams {
   timings: PlaceTimings | null;
   at_time?: string;
 }
+
+/**
+ * get_place_details RPC Types
+ */
+export interface GetPlaceDetailsParams {
+  p_place_id: string;
+}
+
+export interface GetPlaceDetailsResult {
+  id: string;
+  name: string;
+  place_type: PlaceType;
+  description: string | null;
+  address: string | null;
+  cover_url: string | null;
+  price_tier: PriceTier | null;
+  diet_type: DietType | null;
+  timings: PlaceTimings | null;
+  status: PlaceStatus;
+  rating_avg: number;
+  rating_count: number;
+  avg_taste: number | null;
+  avg_value: number | null;
+  avg_hygiene: number | null;
+  is_open: boolean | null;
+  is_owner_verified: boolean;
+  has_owner: boolean;
+  place_lat: number | null;
+  place_lng: number | null;
+}
+
+/**
+ * get_place_reviews RPC Types
+ */
+export interface GetPlaceReviewsParams {
+  p_place_id: string;
+  p_page_size?: number;
+  p_page_offset?: number;
+}
+
+export interface GetPlaceReviewsResult {
+  id: string;
+  user_id: string;
+  username: string;
+  display_name: string | null;
+  avatar_url: string | null;
+  is_reviewer_verified: boolean;
+  rating: number;
+  taste: number | null;
+  value: number | null;
+  hygiene: number | null;
+  body: string | null;
+  media_urls: string[];
+  created_at: string;
+  reply_body: string | null;
+  reply_at: string | null;
+}
+
 
