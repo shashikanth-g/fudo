@@ -11,7 +11,11 @@ import {
 } from '@expo-google-fonts/inter';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SessionProvider, useSession } from '@/features/auth';
+import { setupOnlineManager } from '@/lib/online-manager';
 import { useTheme } from '@/theme';
+
+// Connect NetInfo to React Query's onlineManager for automatic pause/resume/refetch
+setupOnlineManager();
 
 SplashScreen.preventAutoHideAsync();
 
