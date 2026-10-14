@@ -31,6 +31,7 @@ import {
   GetPlaceReviewsResult,
   PlaceTimings,
 } from '@/types/database';
+import { useMyReview } from '@/features/reviews';
 import { usePlaceDetails, usePlaceDishes, usePlaceReviews } from '../hooks';
 import { Chip } from './chip';
 import { PlaceProfileSkeleton } from './place-profile-skeleton';
@@ -97,15 +98,25 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
     refetch: refetchReviews,
   } = usePlaceReviews(id);
 
+  const {
+    data: myReview,
+    refetch: refetchMyReview,
+  } = useMyReview(id);
+
   const onRefresh = useCallback(async () => {
     setIsRefreshing(true);
     await Promise.allSettled([
       refetchDetails(),
       refetchDishes(),
       refetchReviews(),
+      refetchMyReview(),
     ]);
     setIsRefreshing(false);
-  }, [refetchDetails, refetchDishes, refetchReviews]);
+  }, [refetchDetails, refetchDishes, refetchReviews, refetchMyReview]);
+
+  const handleOpenReview = useCallback(() => {
+    router.push(`/place/${id}/review`);
+  }, [id, router]);
 
   const handleNavigate = useCallback(async () => {
     if (!place || place.place_lat == null || place.place_lng == null) {
@@ -166,8 +177,13 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
   }, [place]);
 
   const renderReviewItem = useCallback(
-    ({ item }: { item: GetPlaceReviewsResult }) => <ReviewItem review={item} />,
-    []
+    ({ item }: { item: GetPlaceReviewsResult }) => (
+      <ReviewItem
+        review={item}
+        isMyReview={Boolean(myReview && item.id === myReview.id)}
+      />
+    ),
+    [myReview]
   );
 
   const keyExtractor = useCallback((item: GetPlaceReviewsResult) => item.id, []);
@@ -937,6 +953,64 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
             subtitle={
               place.rating_count > 0 ? `(${place.rating_count})` : undefined
             }
+            action={
+              place.is_mine ? (
+                <Text
+                  style={[
+                    styles.ownerNoticeText,
+                    {
+                      color: colors.textMuted,
+                      fontFamily: typography.fontFamily.medium,
+                      fontSize: typography.sizes.xs,
+                    },
+                  ]}
+                >
+                  {strings.reviews.placeOwnerNotice}
+                </Text>
+              ) : (
+                <TouchableOpacity
+                  onPress={handleOpenReview}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    myReview
+                      ? strings.reviews.editYourReview
+                      : strings.reviews.writeReview
+                  }
+                  style={[
+                    styles.reviewActionBtn,
+                    {
+                      backgroundColor: colors.surfaceSubtle,
+                      borderColor: colors.border,
+                      borderWidth: 1,
+                      borderRadius: radius.full,
+                      paddingHorizontal: spacing.sm,
+                      paddingVertical: 4,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name={myReview ? 'create-outline' : 'star-outline'}
+                    size={14}
+                    color={colors.primary}
+                    style={{ marginRight: 4 }}
+                  />
+                  <Text
+                    style={[
+                      styles.reviewActionText,
+                      {
+                        color: colors.primary,
+                        fontFamily: typography.fontFamily.semiBold,
+                        fontSize: typography.sizes.xs,
+                      },
+                    ]}
+                  >
+                    {myReview
+                      ? strings.reviews.editYourReview
+                      : strings.reviews.writeReview}
+                  </Text>
+                </TouchableOpacity>
+              )
+            }
             style={{ marginTop: spacing.sm, marginBottom: spacing.md }}
           />
         </View>
@@ -986,6 +1060,49 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
         >
           {strings.place.noReviews}
         </Text>
+
+        {!place.is_mine ? (
+          <TouchableOpacity
+            onPress={handleOpenReview}
+            accessibilityRole="button"
+            accessibilityLabel={
+              myReview
+                ? strings.reviews.editYourReview
+                : strings.reviews.writeReview
+            }
+            style={[
+              styles.emptyWriteReviewBtn,
+              {
+                backgroundColor: colors.primary,
+                borderRadius: radius.md,
+                paddingHorizontal: spacing.lg,
+                paddingVertical: spacing.sm,
+                marginTop: spacing.md,
+              },
+            ]}
+          >
+            <Ionicons
+              name={myReview ? 'create-outline' : 'star'}
+              size={16}
+              color={colors.surface}
+              style={{ marginRight: 6 }}
+            />
+            <Text
+              style={[
+                styles.emptyWriteReviewText,
+                {
+                  color: colors.surface,
+                  fontFamily: typography.fontFamily.bold,
+                  fontSize: typography.sizes.sm,
+                },
+              ]}
+            >
+              {myReview
+                ? strings.reviews.editYourReview
+                : strings.reviews.writeReview}
+            </Text>
+          </TouchableOpacity>
+        ) : null}
       </View>
     );
   };
@@ -1182,6 +1299,18 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   emptyReviewsText: {},
+  ownerNoticeText: {},
+  reviewActionBtn: {
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  reviewActionText: {},
+  emptyWriteReviewBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  emptyWriteReviewText: {},
   footerLoader: {
     alignItems: 'center',
     justifyContent: 'center',

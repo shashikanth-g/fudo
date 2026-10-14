@@ -228,6 +228,7 @@ export interface GetPlaceDetailsResult {
   has_owner: boolean;
   place_lat: number | null;
   place_lng: number | null;
+  is_mine: boolean;
 }
 
 /**

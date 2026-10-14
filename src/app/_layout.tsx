@@ -67,6 +67,11 @@ function RootNavigation({ fontsLoaded }: { fontsLoaded: boolean }) {
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+        <Stack.Screen name="place/[id]/index" options={{ headerShown: false }} />
+        <Stack.Screen
+          name="place/[id]/review"
+          options={{ presentation: 'modal', headerShown: false }}
+        />
       </Stack>
     </>
   );

@@ -9,6 +9,7 @@ import { RatingStars } from './rating-stars';
 
 export interface ReviewItemProps {
   review: GetPlaceReviewsResult;
+  isMyReview?: boolean;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -33,7 +34,11 @@ function getInitials(name: string): string {
   return (parts[0][0] + parts[1][0]).toUpperCase();
 }
 
-export const ReviewItem = memo(function ReviewItem({ review, style }: ReviewItemProps) {
+export const ReviewItem = memo(function ReviewItem({
+  review,
+  isMyReview,
+  style,
+}: ReviewItemProps) {
   const { colors, radius, spacing, typography } = useTheme();
 
   const formattedDate = useMemo(() => formatReviewDate(review.created_at), [review.created_at]);
@@ -123,6 +128,30 @@ export const ReviewItem = memo(function ReviewItem({ review, style }: ReviewItem
                 style={{ marginLeft: spacing.xs }}
                 accessibilityLabel={strings.place.verifiedBadge}
               />
+            ) : null}
+            {isMyReview ? (
+              <View
+                style={[
+                  styles.myReviewBadge,
+                  {
+                    backgroundColor: colors.primaryMuted,
+                    borderRadius: radius.sm,
+                    paddingHorizontal: spacing.xs,
+                    paddingVertical: 1,
+                    marginLeft: spacing.xs,
+                  },
+                ]}
+              >
+                <Text
+                  style={{
+                    color: colors.primary,
+                    fontFamily: typography.fontFamily.semiBold,
+                    fontSize: 10,
+                  }}
+                >
+                  {strings.reviews.yourReviewBadge}
+                </Text>
+              </View>
             ) : null}
           </View>
           <Text
@@ -393,6 +422,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   displayName: {},
+  myReviewBadge: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   username: {},
   dateText: {
     alignSelf: 'flex-start',

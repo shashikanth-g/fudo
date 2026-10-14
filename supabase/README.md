@@ -21,6 +21,7 @@ Execute the SQL files in `supabase/migrations/` in the following numerical order
 | **7** | [`007_search_v2.sql`](./migrations/007_search_v2.sql)                               | Search v2: `is_open_now()` helper (supports overnight shifts, Asia/Kolkata timezone), `search_places()` v2 with `diets` & `open_now` filters and `place_lat`/`place_lng`/`is_open` outputs, `search_suggestions()` RPC, and `display_name <= 50` limit. |
 | **8** | [`008_place_profile.sql`](./migrations/008_place_profile.sql)                       | Place profile RPCs: `get_place_details(p_place_id)` (detailed place info, aggregated taste/value/hygiene ratings, open status, owner verified, lat/lng) and `get_place_reviews(p_place_id, p_page_size, p_page_offset)` (paginated reviews with reviewer profile and owner reply). |
 | **9** | [`009_favourites.sql`](./migrations/009_favourites.sql)                             | Favourites management: `get_my_favourites()` RPC (returns authenticated user's saved places, list type filtering, distance calculation, open_now status) and 500 max favourites limit trigger per user. |
+| **10** | [`010_reviews_hardening.sql`](./migrations/010_reviews_hardening.sql)               | Reviews hardening & Place profile: `get_place_details()` updated with `is_mine` flag, `limit_reviews_per_day()` (20 per 24h), `normalize_review()` (whitespace trim), and `media_urls <= 5` constraint. |
 
 ---
 
@@ -136,6 +137,16 @@ from public.get_my_favourites(
   p_lng := 77.6408,
   p_page_size := 20,
   p_page_offset := 0
+);
+```
+
+### 9. Test Place Details Ownership (`is_mine`)
+
+```sql
+-- Verify get_place_details returns is_mine column
+select id, name, is_owner_verified, has_owner, is_mine
+from public.get_place_details(
+  (select id from public.places where status = 'approved' limit 1)
 );
 ```
 
