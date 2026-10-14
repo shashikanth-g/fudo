@@ -77,6 +77,7 @@ export interface PlaceClaim {
   user_id: string;
   status: ClaimStatus;
   note: string | null;
+  contact_phone: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -286,6 +287,73 @@ export interface GetMyFavouritesResult {
   distance_m: number | null;
   list_type: FavouriteListType;
   saved_at: string;
+}
+
+/**
+ * find_similar_places RPC Types
+ */
+export interface FindSimilarPlacesParams {
+  p_name: string;
+  p_lat: number;
+  p_lng: number;
+  p_radius_m?: number;
+}
+
+export interface FindSimilarPlacesResult {
+  id: string;
+  name: string;
+  place_type: PlaceType;
+  address: string | null;
+  distance_m: number;
+  has_owner: boolean;
+}
+
+/**
+ * submit_place RPC Types
+ */
+export interface SubmitPlaceParams {
+  p_name: string;
+  p_place_type: PlaceType;
+  p_lat: number;
+  p_lng: number;
+  p_address?: string | null;
+  p_description?: string | null;
+  p_price_tier?: PriceTier | null;
+  p_diet_type?: DietType | null;
+  p_cover_url?: string | null;
+}
+
+/**
+ * claim_place RPC Types
+ */
+export interface ClaimPlaceParams {
+  p_place_id: string;
+  p_note: string;
+  p_contact_phone?: string | null;
+}
+
+/**
+ * User places and claims management types
+ */
+export interface MyPlaceItem {
+  id: string;
+  name: string;
+  place_type: PlaceType;
+  status: PlaceStatus;
+  owner_id: string | null;
+  cover_url: string | null;
+  created_at: string;
+}
+
+export interface MyClaimItem {
+  id: string;
+  place_id: string;
+  status: ClaimStatus;
+  note: string | null;
+  contact_phone: string | null;
+  created_at: string;
+  place_name: string;
+  place_cover_url: string | null;
 }
 
 

@@ -103,3 +103,114 @@ export async function getPlaceReviews(
     throw new Error(strings.place.errorLoading);
   }
 }
+
+/**
+ * Maps place submission error messages to user-friendly copy.
+ */
+export function mapPlaceErrorMessage(rawMessage: string): string {
+  const lower = rawMessage.toLowerCase();
+  if (lower.includes('daily place submission limit reached') || lower.includes('limit reached')) {
+    return strings.addPlace.errors.dailyLimit;
+  }
+  if (lower.includes('must be uploaded through fudo')) {
+    return strings.addPlace.errors.photoUploadFailed;
+  }
+  if (lower.includes('between 2 and 80')) {
+    return strings.addPlace.errors.nameRequired;
+  }
+  if (lower.includes('invalid place type')) {
+    return strings.addPlace.errors.placeTypeRequired;
+  }
+  if (lower.includes('network') || lower.includes('fetch failed')) {
+    return strings.auth.errors.networkError;
+  }
+  return strings.addPlace.errors.generic;
+}
+
+/**
+ * Searches for nearby approved places with similar names to detect duplicates.
+ */
+export async function findSimilarPlaces(params: {
+  name: string;
+  lat: number;
+  lng: number;
+  radiusM?: number;
+}): Promise<import('@/types/database').FindSimilarPlacesResult[]> {
+  try {
+    const { data, error } = await supabase.rpc('find_similar_places', {
+      p_name: params.name,
+      p_lat: params.lat,
+      p_lng: params.lng,
+      p_radius_m: params.radiusM ?? 150,
+    });
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    return (data ?? []) as import('@/types/database').FindSimilarPlacesResult[];
+  } catch (err: unknown) {
+    if (err instanceof Error) {
+      throw err;
+    }
+    throw new Error(strings.addPlace.errors.generic);
+  }
+}
+
+/**
+ * Submits a new place for administrator review via submit_place RPC.
+ */
+export async function submitPlace(
+  params: import('@/types/database').SubmitPlaceParams
+): Promise<string> {
+  try {
+    const { data, error } = await supabase.rpc('submit_place', params);
+
+    if (error) {
+      throw new Error(mapPlaceErrorMessage(error.message));
+    }
+
+    return data as string;
+  } catch (err: unknown) {
+    if (err instanceof Error) {
+      throw err;
+    }
+    throw new Error(strings.addPlace.errors.generic);
+  }
+}
+
+/**
+ * Fetches places submitted or owned by current user (paginated 20, newest first).
+ */
+export async function getMyPlaces(
+  pageOffset = 0,
+  pageSize = 20
+): Promise<import('@/types/database').MyPlaceItem[]> {
+  try {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      return [];
+    }
+
+    const { data, error } = await supabase
+      .from('places')
+      .select('id, name, place_type, status, owner_id, cover_url, created_at')
+      .or(`created_by.eq.${user.id},owner_id.eq.${user.id}`)
+      .order('created_at', { ascending: false })
+      .range(pageOffset, pageOffset + pageSize - 1);
+
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    return (data ?? []) as import('@/types/database').MyPlaceItem[];
+  } catch (err: unknown) {
+    if (err instanceof Error) {
+      throw err;
+    }
+    throw new Error(strings.myPlaces.errorLoading);
+  }
+}

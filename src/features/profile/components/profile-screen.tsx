@@ -1,5 +1,14 @@
 import React from 'react';
-import { ActivityIndicator, Alert, Platform, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Platform,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { Href, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, ScreenContainer } from '@/components';
 import { strings } from '@/config';
@@ -7,6 +16,7 @@ import { useProfile, useSession } from '@/features/auth';
 import { useTheme } from '@/theme';
 
 export function ProfileScreen() {
+  const router = useRouter();
   const { logOut } = useSession();
   const { data: profile, isLoading, isError, refetch } = useProfile();
   const { colors, spacing, radius, typography } = useTheme();
@@ -353,6 +363,81 @@ export function ProfileScreen() {
         </View>
       </View>
 
+      {/* Places Management Menu */}
+      <View
+        style={[
+          styles.menuCard,
+          {
+            backgroundColor: colors.surface,
+            borderColor: colors.border,
+            borderRadius: radius.md,
+            marginTop: spacing.lg,
+          },
+        ]}
+      >
+        <TouchableOpacity
+          activeOpacity={0.75}
+          onPress={() => router.push('/my-places' as Href)}
+          accessibilityRole="button"
+          accessibilityLabel={strings.myPlaces.title}
+          style={[styles.menuRow, { paddingVertical: spacing.md, paddingHorizontal: spacing.md }]}
+        >
+          <View style={styles.menuLeft}>
+            <Ionicons
+              name="storefront-outline"
+              size={20}
+              color={colors.primary}
+              style={{ marginRight: spacing.sm }}
+            />
+            <Text
+              style={[
+                styles.menuTitle,
+                {
+                  color: colors.text,
+                  fontFamily: typography.fontFamily.medium,
+                  fontSize: typography.sizes.base,
+                },
+              ]}
+            >
+              {strings.myPlaces.title}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+        </TouchableOpacity>
+
+        <View style={[styles.menuDivider, { backgroundColor: colors.border }]} />
+
+        <TouchableOpacity
+          activeOpacity={0.75}
+          onPress={() => router.push('/add-place' as Href)}
+          accessibilityRole="button"
+          accessibilityLabel={strings.addPlace.title}
+          style={[styles.menuRow, { paddingVertical: spacing.md, paddingHorizontal: spacing.md }]}
+        >
+          <View style={styles.menuLeft}>
+            <Ionicons
+              name="add-circle-outline"
+              size={20}
+              color={colors.primary}
+              style={{ marginRight: spacing.sm }}
+            />
+            <Text
+              style={[
+                styles.menuTitle,
+                {
+                  color: colors.text,
+                  fontFamily: typography.fontFamily.medium,
+                  fontSize: typography.sizes.base,
+                },
+              ]}
+            >
+              {strings.addPlace.title}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+        </TouchableOpacity>
+      </View>
+
       {/* Log Out Action */}
       <View style={styles.logoutWrapper}>
         <Button
@@ -446,5 +531,23 @@ const styles = StyleSheet.create({
   },
   logoutWrapper: {
     marginTop: 36,
+  },
+  menuCard: {
+    borderWidth: 1,
+    overflow: 'hidden',
+  },
+  menuRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  menuLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  menuTitle: {},
+  menuDivider: {
+    height: StyleSheet.hairlineWidth,
+    marginLeft: 44,
   },
 });

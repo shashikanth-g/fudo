@@ -23,6 +23,7 @@ Execute the SQL files in `supabase/migrations/` in the following numerical order
 | **9** | [`009_favourites.sql`](./migrations/009_favourites.sql)                             | Favourites management: `get_my_favourites()` RPC (returns authenticated user's saved places, list type filtering, distance calculation, open_now status) and 500 max favourites limit trigger per user. |
 | **10** | [`010_reviews_hardening.sql`](./migrations/010_reviews_hardening.sql)               | Reviews hardening & Place profile: `get_place_details()` updated with `is_mine` flag, `limit_reviews_per_day()` (20 per 24h), `normalize_review()` (whitespace trim), and `media_urls <= 5` constraint. |
 | **11** | [`011_review_media_storage.sql`](./migrations/011_review_media_storage.sql)       | Review media storage: creates public `review-media` bucket (2 MB limit, JPEG/PNG/WebP), user-folder RLS policies on `storage.objects`, and `validate_review_media()` trigger preventing unauthorized URLs. |
+| **12** | [`012_add_and_claim_place.sql`](./migrations/012_add_and_claim_place.sql)         | Place submission, duplicate detection, ownership claiming & admin helpers: public `place-media` storage bucket + user folder RLS, cover validation trigger on `places`, 5/day submission rate limit trigger, `find_similar_places()` duplicate detection RPC, `submit_place()` RPC, `claim_place()` RPC with constraints on `place_claims`, and admin helpers (`approve_place`, `reject_place`, `approve_claim`, `reject_claim`). |
 
 ---
 
@@ -165,6 +166,47 @@ values (
 );
 ```
 
+### 11. Test Duplicate Detection (`find_similar_places`)
+
+```sql
+-- Search for duplicate / similar approved places within 150m of Indiranagar coordinates
+select id, name, place_type, address, distance_m, has_owner
+from public.find_similar_places(
+  p_name := 'Corner House',
+  p_lat := 12.9784,
+  p_lng := 77.6408,
+  p_radius_m := 150
+);
+```
+
+### 12. Test Place Submission RPC (`submit_place`)
+
+```sql
+-- As an authenticated user, submit a new place for review:
+select public.submit_place(
+  p_name := 'Chai Point Indiranagar',
+  p_place_type := 'beverages',
+  p_lat := 12.9785,
+  p_lng := 77.6410,
+  p_address := '100 Feet Rd, Indiranagar, Bengaluru',
+  p_description := 'Great cutting chai and snacks',
+  p_price_tier := 1::smallint,
+  p_diet_type := 'veg',
+  p_cover_url := null
+);
+```
+
+### 13. Test Place Claim RPC (`claim_place`)
+
+```sql
+-- As an authenticated user, claim an approved unowned place:
+select public.claim_place(
+  p_place_id := '<APPROVED_PLACE_UUID>',
+  p_note := 'I am the co-founder and general manager of this branch.',
+  p_contact_phone := '+919876543210'
+);
+```
+
 ---
 
 ## 📷 Review Media Storage (`review-media` Bucket)
@@ -187,6 +229,96 @@ Migration `011_review_media_storage.sql` configures Supabase Storage for review 
 - **Orphan File Handling**:
   - When reviews are deleted, the associated image objects remain in the storage bucket.
   - Deleted reviews leave orphan files in storage, which are designed to be cleaned up periodically via a dedicated background cleanup job / Edge Function.
+
+---
+
+## 🏪 Place Media Storage (`place-media` Bucket)
+
+Migration `012_add_and_claim_place.sql` configures Supabase Storage for place cover images:
+
+- **Bucket Name**: `place-media`
+- **Visibility**: Public (`public = true`), enabling direct CDN delivery via public object URLs.
+- **File Size Limit**: `2097152` bytes (2 MB per file).
+- **Allowed MIME Types**: `image/jpeg`, `image/png`, `image/webp`.
+- **Storage Policies (`storage.objects`)**:
+  - `place_media_insert_own`: Authenticated users may upload only into their own user folder: `(storage.foldername(name))[1] = auth.uid()::text`.
+  - `place_media_delete_own`: Authenticated users may delete files only from their own user folder.
+- **Validation Trigger (`validate_place_cover_trigger`)**:
+  - Validates `public.places.cover_url` before insert or update.
+  - Skips checks for admin users, SQL Editor, and `service_role`.
+  - For normal users, cover URL must be `null` or start with `https://` and contain `/storage/v1/object/public/place-media/<user_id>/`.
+  - Non-conforming URLs raise: `'Place photos must be uploaded through Fudo'`.
+
+---
+
+## 👑 Admin Workflow Helpers (SQL Editor Only)
+
+Migration `012_add_and_claim_place.sql` includes 4 security-invoker admin helper functions with execution revoked from `public`, `anon`, and `authenticated`. These functions run directly in the **Supabase Dashboard -> SQL Editor** (or via `service_role`).
+
+### 1. View Pending Submissions & Claims
+
+```sql
+-- View all places awaiting approval
+select id, name, place_type, address, created_by, created_at
+from public.places
+where status = 'pending'
+order by created_at asc;
+
+-- View all claims awaiting review
+select
+  c.id as claim_id,
+  c.place_id,
+  p.name as place_name,
+  c.user_id as claimant_id,
+  pr.username as claimant_username,
+  c.note,
+  c.contact_phone,
+  c.created_at
+from public.place_claims c
+join public.places p on p.id = c.place_id
+join public.profiles pr on pr.id = c.user_id
+where c.status = 'pending'
+order by c.created_at asc;
+```
+
+### 2. Approve a Submitted Place (`approve_place`)
+
+Sets `status = 'approved'` and updates `updated_at`.
+
+```sql
+-- Replace with the place UUID to approve
+select public.approve_place('00000000-0000-0000-0000-000000000000'::uuid);
+```
+
+### 3. Reject a Submitted Place (`reject_place`)
+
+Sets `status = 'rejected'` and updates `updated_at`.
+
+```sql
+-- Replace with the place UUID to reject
+select public.reject_place('00000000-0000-0000-0000-000000000000'::uuid);
+```
+
+### 4. Approve an Ownership Claim (`approve_claim`)
+
+Approves the claim, assigns `places.owner_id` to the claimant, rejects other pending claims for that place, and optionally marks the claimant's profile as verified (`profiles.is_verified = true`).
+
+```sql
+-- Approve claim and mark claimant verified (default: p_verify = true)
+select public.approve_claim('00000000-0000-0000-0000-000000000000'::uuid);
+
+-- Approve claim WITHOUT marking claimant verified
+select public.approve_claim('00000000-0000-0000-0000-000000000000'::uuid, p_verify := false);
+```
+
+### 5. Reject an Ownership Claim (`reject_claim`)
+
+Sets the claim status to `'rejected'`.
+
+```sql
+-- Replace with the claim UUID to reject
+select public.reject_claim('00000000-0000-0000-0000-000000000000'::uuid);
+```
 
 ---
 

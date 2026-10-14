@@ -18,6 +18,7 @@ import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { PLACE_TYPE_LABELS, PRICE_TIER_LABELS, strings } from '@/config';
+import { useProfile } from '@/features/auth';
 import { useOnlineStatus } from '@/features/map/hooks';
 import { useTheme } from '@/theme';
 import {
@@ -103,6 +104,13 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
     data: myReview,
     refetch: refetchMyReview,
   } = useMyReview(id);
+
+  const { data: profile } = useProfile();
+  const canClaimPlace = Boolean(
+    place &&
+    !place.has_owner &&
+    profile?.account_type === 'owner'
+  );
 
   // Photos strip built from loaded reviews (up to 8 unique photos)
   const placePhotos = useMemo(() => {
@@ -691,6 +699,80 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
               </Text>
             </TouchableOpacity>
           </View>
+
+          {/* Claim Place Banner for Food Place Owners */}
+          {canClaimPlace && (
+            <View
+              style={[
+                styles.claimBanner,
+                {
+                  backgroundColor: colors.surfaceSubtle,
+                  borderColor: colors.border,
+                  borderRadius: radius.md,
+                  padding: spacing.md,
+                  marginBottom: spacing.lg,
+                },
+              ]}
+            >
+              <View style={styles.claimBannerRow}>
+                <View style={{ flex: 1, marginRight: spacing.sm }}>
+                  <Text
+                    style={[
+                      styles.claimBannerTitle,
+                      {
+                        color: colors.text,
+                        fontFamily: typography.fontFamily.bold,
+                        fontSize: typography.sizes.sm,
+                      },
+                    ]}
+                  >
+                    {strings.claimPlace.bannerTitle}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.claimBannerSubtitle,
+                      {
+                        color: colors.textMuted,
+                        fontFamily: typography.fontFamily.regular,
+                        fontSize: typography.sizes.xs,
+                        marginTop: 2,
+                      },
+                    ]}
+                  >
+                    {strings.claimPlace.bannerSubtitle}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => router.push(`/place/${place.id}/claim`)}
+                  accessibilityRole="button"
+                  accessibilityLabel={strings.claimPlace.claimButton}
+                  style={[
+                    styles.claimBannerBtn,
+                    {
+                      backgroundColor: colors.primary,
+                      borderRadius: radius.full,
+                      paddingHorizontal: spacing.md,
+                      paddingVertical: spacing.xs + 2,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.claimBannerBtnText,
+                      {
+                        color: '#FFFFFF',
+                        fontFamily: typography.fontFamily.semiBold,
+                        fontSize: typography.sizes.xs,
+                      },
+                    ]}
+                  >
+                    {strings.claimPlace.claimButton}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          )}
 
           {/* About Section */}
           <View
@@ -1407,4 +1489,19 @@ const styles = StyleSheet.create({
   stateSubtitle: {},
   stateButton: {},
   stateButtonText: {},
+  claimBanner: {
+    borderWidth: 1,
+  },
+  claimBannerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  claimBannerTitle: {},
+  claimBannerSubtitle: {},
+  claimBannerBtn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  claimBannerBtnText: {},
 });

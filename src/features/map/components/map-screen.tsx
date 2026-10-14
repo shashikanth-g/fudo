@@ -708,6 +708,40 @@ export function MapScreenContent() {
             </View>
           )}
 
+          {/* Floating "Add a place" Button */}
+          <TouchableOpacity
+            activeOpacity={0.85}
+            onPress={() => router.push('/add-place' as Href)}
+            accessibilityRole="button"
+            accessibilityLabel={strings.addPlace.title}
+            style={[
+              styles.floatingAddPlaceButton,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                borderRadius: radius.full,
+                bottom: selectedPlace ? 192 : 88,
+                paddingVertical: spacing.xs + 2,
+                paddingHorizontal: spacing.sm + 2,
+                elevation: 4,
+              },
+            ]}
+          >
+            <Ionicons name="add" size={16} color={colors.primary} style={{ marginRight: 4 }} />
+            <Text
+              style={[
+                styles.floatingAddPlaceText,
+                {
+                  color: colors.text,
+                  fontFamily: typography.fontFamily.semiBold,
+                  fontSize: typography.sizes.xs,
+                },
+              ]}
+            >
+              {strings.addPlace.title}
+            </Text>
+          </TouchableOpacity>
+
           {/* Floating "My Location" Button */}
           <TouchableOpacity
             activeOpacity={0.85}
@@ -846,21 +880,38 @@ export function MapScreenContent() {
                       style={{ flex: 1 }}
                     />
                   </View>
+                  <Button
+                    title={strings.addPlace.title}
+                    onPress={() => router.push('/add-place' as Href)}
+                    variant="outline"
+                    leftIcon={<Ionicons name="add" size={14} color={colors.primary} />}
+                    style={{ marginTop: spacing.xs }}
+                  />
                 </>
               ) : (
-                <Text
-                  style={[
-                    styles.emptyMapText,
-                    {
-                      color: colors.textMuted,
-                      fontFamily: typography.fontFamily.medium,
-                      fontSize: typography.sizes.xs,
-                      textAlign: 'center',
-                    },
-                  ]}
-                >
-                  {strings.map.emptyTitle}
-                </Text>
+                <>
+                  <Text
+                    style={[
+                      styles.emptyMapText,
+                      {
+                        color: colors.textMuted,
+                        fontFamily: typography.fontFamily.medium,
+                        fontSize: typography.sizes.xs,
+                        textAlign: 'center',
+                      },
+                    ]}
+                  >
+                    {strings.map.emptyTitle}
+                  </Text>
+                  <View style={{ marginTop: spacing.sm }}>
+                    <Button
+                      title={strings.addPlace.title}
+                      onPress={() => router.push('/add-place' as Href)}
+                      variant="outline"
+                      leftIcon={<Ionicons name="add" size={14} color={colors.primary} />}
+                    />
+                  </View>
+                </>
               )}
             </View>
           )}
@@ -996,6 +1047,13 @@ export function MapScreenContent() {
                       variant={searchWiderArea ? 'primary' : 'outline'}
                       style={{ minWidth: 220 }}
                     />
+                    <Button
+                      title={strings.addPlace.title}
+                      onPress={() => router.push('/add-place' as Href)}
+                      variant="outline"
+                      leftIcon={<Ionicons name="add" size={16} color={colors.primary} />}
+                      style={{ marginTop: spacing.xs, minWidth: 220 }}
+                    />
                   </View>
                 </View>
               ) : (
@@ -1038,6 +1096,13 @@ export function MapScreenContent() {
                     title={strings.map.exploreBengaluru}
                     onPress={handleExploreBengaluru}
                     variant="primary"
+                  />
+                  <Button
+                    title={strings.addPlace.title}
+                    onPress={() => router.push('/add-place' as Href)}
+                    variant="outline"
+                    leftIcon={<Ionicons name="add" size={16} color={colors.primary} />}
+                    style={{ marginTop: spacing.sm }}
                   />
                 </View>
               )
@@ -1164,6 +1229,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   searchAreaText: {},
+  floatingAddPlaceButton: {
+    position: 'absolute',
+    right: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    zIndex: 5,
+  },
+  floatingAddPlaceText: {},
   myLocationButton: {
     position: 'absolute',
     right: 16,

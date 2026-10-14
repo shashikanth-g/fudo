@@ -1,7 +1,7 @@
 import { Alert, Image as RNImage, Linking } from 'react-native';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
-import { REVIEW_MEDIA_CONFIG, strings } from '@/config';
+import { PLACE_MEDIA_CONFIG, REVIEW_MEDIA_CONFIG, strings } from '@/config';
 import { supabase } from '@/lib/supabase';
 
 /**
@@ -158,16 +158,17 @@ export function deriveStoragePathFromUrl(
 }
 
 /**
- * Uploads a review image to Supabase storage in the review-media bucket:
+ * Uploads an image to Supabase storage in the specified bucket:
  * 1. Processes image (resize <= 1600 px, re-encode as JPEG quality 0.7).
  * 2. Reads file via fetch() and arrayBuffer().
  * 3. Enforces 2 MB size limit.
  * 4. Uploads to `${userId}/${randomName}.jpg` with contentType image/jpeg.
  * 5. Returns the public URL.
  */
-export async function uploadReviewImage(
+export async function uploadImage(
   uri: string,
-  userId: string
+  userId: string,
+  bucketName: string = REVIEW_MEDIA_CONFIG.bucketName
 ): Promise<string> {
   const processed = await processImage(uri);
 
@@ -186,7 +187,7 @@ export async function uploadReviewImage(
   const filePath = `${userId}/${randomName}.jpg`;
 
   const { error: uploadError } = await supabase.storage
-    .from(REVIEW_MEDIA_CONFIG.bucketName)
+    .from(bucketName)
     .upload(filePath, arrayBuffer, {
       contentType: 'image/jpeg',
       upsert: false,
@@ -197,10 +198,30 @@ export async function uploadReviewImage(
   }
 
   const { data: publicUrlData } = supabase.storage
-    .from(REVIEW_MEDIA_CONFIG.bucketName)
+    .from(bucketName)
     .getPublicUrl(filePath);
 
   return publicUrlData.publicUrl;
+}
+
+/**
+ * Uploads a review image to Supabase storage in the review-media bucket.
+ */
+export async function uploadReviewImage(
+  uri: string,
+  userId: string
+): Promise<string> {
+  return uploadImage(uri, userId, REVIEW_MEDIA_CONFIG.bucketName);
+}
+
+/**
+ * Uploads a place cover image to Supabase storage in the place-media bucket.
+ */
+export async function uploadPlaceCover(
+  uri: string,
+  userId: string
+): Promise<string> {
+  return uploadImage(uri, userId, PLACE_MEDIA_CONFIG.bucketName);
 }
 
 /**
