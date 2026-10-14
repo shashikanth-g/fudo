@@ -105,6 +105,7 @@ export async function createReview(
         value: params.value ? params.value : null,
         hygiene: params.hygiene ? params.hygiene : null,
         body,
+        media_urls: params.media_urls ?? [],
       })
       .select()
       .single();
@@ -149,15 +150,21 @@ export async function updateReview(
     const trimmedBody = fields.body?.trim();
     const body = trimmedBody ? trimmedBody : null;
 
+    const updatePayload: Record<string, unknown> = {
+      rating: fields.rating,
+      taste: fields.taste ? fields.taste : null,
+      value: fields.value ? fields.value : null,
+      hygiene: fields.hygiene ? fields.hygiene : null,
+      body,
+    };
+
+    if (fields.media_urls !== undefined) {
+      updatePayload.media_urls = fields.media_urls;
+    }
+
     const { data, error } = await supabase
       .from('reviews')
-      .update({
-        rating: fields.rating,
-        taste: fields.taste ? fields.taste : null,
-        value: fields.value ? fields.value : null,
-        hygiene: fields.hygiene ? fields.hygiene : null,
-        body,
-      })
+      .update(updatePayload)
       .eq('id', reviewId)
       .select()
       .single();

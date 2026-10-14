@@ -19,6 +19,7 @@ export interface CreateReviewParams {
   value?: number | null;
   hygiene?: number | null;
   body?: string | null;
+  media_urls?: string[];
 }
 
 export interface UpdateReviewFields {
@@ -27,6 +28,7 @@ export interface UpdateReviewFields {
   value?: number | null;
   hygiene?: number | null;
   body?: string | null;
+  media_urls?: string[];
 }
 
 export interface UpdateReviewParams extends UpdateReviewFields {

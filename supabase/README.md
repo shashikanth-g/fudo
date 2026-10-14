@@ -22,6 +22,7 @@ Execute the SQL files in `supabase/migrations/` in the following numerical order
 | **8** | [`008_place_profile.sql`](./migrations/008_place_profile.sql)                       | Place profile RPCs: `get_place_details(p_place_id)` (detailed place info, aggregated taste/value/hygiene ratings, open status, owner verified, lat/lng) and `get_place_reviews(p_place_id, p_page_size, p_page_offset)` (paginated reviews with reviewer profile and owner reply). |
 | **9** | [`009_favourites.sql`](./migrations/009_favourites.sql)                             | Favourites management: `get_my_favourites()` RPC (returns authenticated user's saved places, list type filtering, distance calculation, open_now status) and 500 max favourites limit trigger per user. |
 | **10** | [`010_reviews_hardening.sql`](./migrations/010_reviews_hardening.sql)               | Reviews hardening & Place profile: `get_place_details()` updated with `is_mine` flag, `limit_reviews_per_day()` (20 per 24h), `normalize_review()` (whitespace trim), and `media_urls <= 5` constraint. |
+| **11** | [`011_review_media_storage.sql`](./migrations/011_review_media_storage.sql)       | Review media storage: creates public `review-media` bucket (2 MB limit, JPEG/PNG/WebP), user-folder RLS policies on `storage.objects`, and `validate_review_media()` trigger preventing unauthorized URLs. |
 
 ---
 
@@ -149,6 +150,43 @@ from public.get_place_details(
   (select id from public.places where status = 'approved' limit 1)
 );
 ```
+
+### 10. Test Review Media URL Validation
+
+```sql
+-- Attempting to insert an external or unauthorized URL raises an exception:
+-- 'Review photos must be uploaded through Fudo'
+insert into public.reviews (place_id, user_id, rating, media_urls)
+values (
+  (select id from public.places limit 1),
+  auth.uid(),
+  5,
+  array['https://external-unauthorized-site.com/image.jpg']
+);
+```
+
+---
+
+## 📷 Review Media Storage (`review-media` Bucket)
+
+Migration `011_review_media_storage.sql` configures Supabase Storage for review photos:
+
+- **Bucket Name**: `review-media`
+- **Visibility**: Public (`public = true`), allowing direct CDN delivery of images via public object URLs without requiring anonymous select policies.
+- **File Size Limit**: `2097152` bytes (2 MB per file).
+- **Allowed MIME Types**: `image/jpeg`, `image/png`, `image/webp`.
+- **Storage Policies (`storage.objects`)**:
+  - `review_media_insert_own`: Authenticated users may upload only into their own user folder: `(storage.foldername(name))[1] = auth.uid()::text`.
+  - `review_media_delete_own`: Authenticated users may delete files only from their own user folder.
+  - No update policy (uploaded photos are immutable).
+  - No list/select policy for `anon` (public bucket delivers object URLs directly).
+- **Validation Trigger (`validate_review_media_trigger`)**:
+  - Validates all items in `public.reviews.media_urls` before insert or update.
+  - Every URL must start with `https://` and contain `/storage/v1/object/public/review-media/<user_id>/`.
+  - External links or other users' files raise exception: `'Review photos must be uploaded through Fudo'`.
+- **Orphan File Handling**:
+  - When reviews are deleted, the associated image objects remain in the storage bucket.
+  - Deleted reviews leave orphan files in storage, which are designed to be cleaned up periodically via a dedicated background cleanup job / Edge Function.
 
 ---
 

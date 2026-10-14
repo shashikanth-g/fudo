@@ -14,7 +14,14 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Button } from '@/components';
-import { strings } from '@/config';
+import { REVIEW_MEDIA_CONFIG, strings } from '@/config';
+import {
+  deleteReviewImages,
+  pickImages,
+  takePhoto,
+  uploadReviewImage,
+} from '@/lib/media';
+import { supabase } from '@/lib/supabase';
 import { useTheme } from '@/theme';
 import {
   useCreateReview,
@@ -22,6 +29,8 @@ import {
   useUpdateReview,
 } from '../hooks';
 import { ReviewData } from '../types';
+import { PhotoPicker, ReviewFormPhoto } from './photo-picker';
+import { PhotoViewer } from './photo-viewer';
 import { StarRatingInput } from './star-rating-input';
 
 export interface ReviewFormProps {
@@ -68,22 +77,56 @@ export const ReviewForm = memo(function ReviewForm({
   const [body, setBody] = useState<string>(currentReview?.body ?? '');
   const [inlineError, setInlineError] = useState<string | null>(null);
 
+  // Photos state
+  const [photos, setPhotos] = useState<ReviewFormPhoto[]>(() => {
+    return (
+      currentReview?.media_urls?.map((url, i) => ({
+        id: `remote-${i}-${url}`,
+        uri: url,
+        isRemote: true,
+        status: 'uploaded' as const,
+      })) ?? []
+    );
+  });
+  const [removedRemoteUrls, setRemovedRemoteUrls] = useState<string[]>([]);
+  const [isUploadingPhotos, setIsUploadingPhotos] = useState<boolean>(false);
+  const [uploadingProgressText, setUploadingProgressText] = useState<string | null>(null);
+
+  // Photo viewer state
+  const [viewerVisible, setViewerVisible] = useState<boolean>(false);
+  const [viewerIndex, setViewerIndex] = useState<number>(0);
+
   // Mutations
   const createMutation = useCreateReview();
   const updateMutation = useUpdateReview();
   const deleteMutation = useDeleteReview(placeId);
 
   const isSubmitting =
-    createMutation.isPending || updateMutation.isPending || deleteMutation.isPending;
+    createMutation.isPending ||
+    updateMutation.isPending ||
+    deleteMutation.isPending ||
+    isUploadingPhotos;
 
   // Check if form has unsaved changes
+  const initialUrls = currentReview?.media_urls ?? [];
+  const currentUrls = photos.map(p => p.uri);
+  const photosDirty =
+    currentUrls.length !== initialUrls.length ||
+    currentUrls.some((url, i) => url !== initialUrls[i]);
+
   const isDirty = isEditing
     ? rating !== (currentReview?.rating ?? 0) ||
       taste !== (currentReview?.taste ?? 0) ||
       valueScore !== (currentReview?.value ?? 0) ||
       hygiene !== (currentReview?.hygiene ?? 0) ||
-      body !== (currentReview?.body ?? '')
-    : rating > 0 || taste > 0 || valueScore > 0 || hygiene > 0 || body.trim().length > 0;
+      body !== (currentReview?.body ?? '') ||
+      photosDirty
+    : rating > 0 ||
+      taste > 0 ||
+      valueScore > 0 ||
+      hygiene > 0 ||
+      body.trim().length > 0 ||
+      photos.length > 0;
 
   const handleClose = useCallback(() => {
     if (isDirty) {
@@ -104,12 +147,149 @@ export const ReviewForm = memo(function ReviewForm({
     }
   }, [isDirty, handleDismiss]);
 
+  const handleAddFromLibrary = useCallback(async () => {
+    const remaining = REVIEW_MEDIA_CONFIG.maxPhotos - photos.length;
+    if (remaining <= 0) return;
+    try {
+      const selectedUris = await pickImages(remaining);
+      if (selectedUris.length > 0) {
+        setPhotos(prev => [
+          ...prev,
+          ...selectedUris.map((uri, idx) => ({
+            id: `local-${Date.now()}-${idx}-${uri}`,
+            uri,
+            isRemote: false,
+            status: 'idle' as const,
+          })),
+        ]);
+        setInlineError(null);
+      }
+    } catch {
+      // Permission or picker error handled gracefully in helper
+    }
+  }, [photos.length]);
+
+  const handleAddFromCamera = useCallback(async () => {
+    if (photos.length >= REVIEW_MEDIA_CONFIG.maxPhotos) return;
+    try {
+      const capturedUri = await takePhoto();
+      if (capturedUri) {
+        setPhotos(prev => [
+          ...prev,
+          {
+            id: `local-${Date.now()}-${capturedUri}`,
+            uri: capturedUri,
+            isRemote: false,
+            status: 'idle' as const,
+          },
+        ]);
+        setInlineError(null);
+      }
+    } catch {
+      // Permission or camera error handled gracefully in helper
+    }
+  }, [photos.length]);
+
+  const handleRemovePhoto = useCallback((photoId: string) => {
+    setPhotos(prev => {
+      const target = prev.find(p => p.id === photoId);
+      if (target && target.isRemote) {
+        setRemovedRemoteUrls(r => [...r, target.uri]);
+      }
+      return prev.filter(p => p.id !== photoId);
+    });
+  }, []);
+
+  const handleRetryPhoto = useCallback((photoId: string) => {
+    setPhotos(prev =>
+      prev.map(p =>
+        p.id === photoId ? { ...p, status: 'idle', error: undefined } : p
+      )
+    );
+    setInlineError(null);
+  }, []);
+
+  const handlePhotoPress = useCallback((index: number) => {
+    setViewerIndex(index);
+    setViewerVisible(true);
+  }, []);
+
   const handleSubmit = useCallback(async () => {
     if (rating === 0) return;
 
     setInlineError(null);
+    setIsUploadingPhotos(true);
+
+    const newlyUploadedUrls: string[] = [];
+    const currentPhotos = [...photos];
 
     try {
+      const {
+        data: { user },
+        error: authErr,
+      } = await supabase.auth.getUser();
+
+      if (authErr || !user) {
+        throw new Error(strings.auth.errors.networkError);
+      }
+
+      // 1. Upload new photos first with progress
+      const pendingIndices = currentPhotos
+        .map((p, idx) => (!p.isRemote || p.status !== 'uploaded' ? idx : -1))
+        .filter(idx => idx !== -1);
+
+      for (let i = 0; i < pendingIndices.length; i++) {
+        const photoIndex = pendingIndices[i];
+        const photo = currentPhotos[photoIndex];
+
+        setUploadingProgressText(
+          strings.reviews.uploadingPhotos
+            .replace('{current}', String(i + 1))
+            .replace('{total}', String(pendingIndices.length))
+        );
+
+        setPhotos(prev =>
+          prev.map((p, idx) =>
+            idx === photoIndex ? { ...p, status: 'uploading' } : p
+          )
+        );
+
+        try {
+          const publicUrl = await uploadReviewImage(photo.uri, user.id);
+          newlyUploadedUrls.push(publicUrl);
+          currentPhotos[photoIndex] = {
+            ...photo,
+            uri: publicUrl,
+            isRemote: true,
+            status: 'uploaded',
+          };
+          setPhotos(prev =>
+            prev.map((p, idx) =>
+              idx === photoIndex
+                ? { ...p, uri: publicUrl, isRemote: true, status: 'uploaded' }
+                : p
+            )
+          );
+        } catch (uploadErr) {
+          const errMsg =
+            uploadErr instanceof Error
+              ? uploadErr.message
+              : strings.reviews.errors.uploadFailed;
+          setPhotos(prev =>
+            prev.map((p, idx) =>
+              idx === photoIndex ? { ...p, status: 'failed', error: errMsg } : p
+            )
+          );
+          throw new Error(errMsg);
+        }
+      }
+
+      setUploadingProgressText(null);
+
+      // 2. Final media URLs list
+      const finalMediaUrls = currentPhotos.map(p => p.uri);
+
+      // 3. Create or update the review
       if (isEditing && currentReview) {
         await updateMutation.mutateAsync({
           reviewId: currentReview.id,
@@ -118,6 +298,7 @@ export const ReviewForm = memo(function ReviewForm({
           value: valueScore > 0 ? valueScore : null,
           hygiene: hygiene > 0 ? hygiene : null,
           body: body.trim() || null,
+          media_urls: finalMediaUrls,
         });
       } else {
         await createMutation.mutateAsync({
@@ -127,16 +308,38 @@ export const ReviewForm = memo(function ReviewForm({
           value: valueScore > 0 ? valueScore : null,
           hygiene: hygiene > 0 ? hygiene : null,
           body: body.trim() || null,
+          media_urls: finalMediaUrls,
         });
       }
+
+      // 4. Save succeeded: delete any removed remote photos best-effort
+      if (removedRemoteUrls.length > 0) {
+        void deleteReviewImages(removedRemoteUrls);
+      }
+
       handleComplete();
     } catch (err: unknown) {
+      setUploadingProgressText(null);
+      // If saving failed after uploads, delete just-uploaded files best-effort
+      if (newlyUploadedUrls.length > 0) {
+        void deleteReviewImages(newlyUploadedUrls);
+        setPhotos(prev =>
+          prev.map(p =>
+            newlyUploadedUrls.includes(p.uri)
+              ? { ...p, isRemote: false, status: 'idle' }
+              : p
+          )
+        );
+      }
       const msg =
         err instanceof Error ? err.message : strings.reviews.errors.genericError;
       setInlineError(msg);
+    } finally {
+      setIsUploadingPhotos(false);
     }
   }, [
     rating,
+    photos,
     isEditing,
     currentReview,
     updateMutation,
@@ -146,6 +349,7 @@ export const ReviewForm = memo(function ReviewForm({
     valueScore,
     hygiene,
     body,
+    removedRemoteUrls,
     handleComplete,
   ]);
 
@@ -164,6 +368,9 @@ export const ReviewForm = memo(function ReviewForm({
             setInlineError(null);
             try {
               await deleteMutation.mutateAsync(currentReview.id);
+              if (currentReview.media_urls && currentReview.media_urls.length > 0) {
+                void deleteReviewImages(currentReview.media_urls);
+              }
               handleComplete();
             } catch (err: unknown) {
               const msg =
@@ -459,6 +666,17 @@ export const ReviewForm = memo(function ReviewForm({
             />
           </View>
 
+          {/* Section 4: Add Photos */}
+          <PhotoPicker
+            photos={photos}
+            onAddFromLibrary={handleAddFromLibrary}
+            onAddFromCamera={handleAddFromCamera}
+            onRemovePhoto={handleRemovePhoto}
+            onRetryPhoto={handleRetryPhoto}
+            onPhotoPress={handlePhotoPress}
+            disabled={isSubmitting}
+          />
+
           {/* Inline Error Notice */}
           {inlineError ? (
             <View
@@ -498,7 +716,11 @@ export const ReviewForm = memo(function ReviewForm({
           {/* Submit Button */}
           <Button
             title={
-              isEditing ? strings.reviews.saveChanges : strings.reviews.postReview
+              uploadingProgressText
+                ? uploadingProgressText
+                : isEditing
+                ? strings.reviews.saveChanges
+                : strings.reviews.postReview
             }
             onPress={handleSubmit}
             disabled={rating === 0 || isSubmitting}
@@ -536,6 +758,14 @@ export const ReviewForm = memo(function ReviewForm({
           ) : null}
         </ScrollView>
       </KeyboardAvoidingView>
+
+      {/* Full-Screen Photo Viewer */}
+      <PhotoViewer
+        visible={viewerVisible}
+        photos={photos.map(p => p.uri)}
+        initialIndex={viewerIndex}
+        onClose={() => setViewerVisible(false)}
+      />
     </SafeAreaView>
   );
 });

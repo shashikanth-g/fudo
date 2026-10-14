@@ -1,0 +1,13 @@
+/**
+ * Configuration and constraints for review photo media handling.
+ * Limits: max 5 photos per review, longest side 1600 px, JPEG quality 0.7.
+ */
+export const REVIEW_MEDIA_CONFIG = {
+  maxPhotos: 5,
+  maxDimensionPx: 1600,
+  jpegQuality: 0.7,
+  maxFileSizeBytes: 2 * 1024 * 1024, // 2 MB
+  bucketName: 'review-media',
+} as const;
+
+export type ReviewMediaConfig = typeof REVIEW_MEDIA_CONFIG;

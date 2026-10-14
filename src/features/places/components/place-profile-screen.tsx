@@ -6,6 +6,7 @@ import {
   Linking,
   Platform,
   RefreshControl,
+  ScrollView,
   Share,
   StyleSheet,
   Text,
@@ -31,7 +32,7 @@ import {
   GetPlaceReviewsResult,
   PlaceTimings,
 } from '@/types/database';
-import { useMyReview } from '@/features/reviews';
+import { PhotoThumbnail, PhotoViewer, useMyReview } from '@/features/reviews';
 import { usePlaceDetails, usePlaceDishes, usePlaceReviews } from '../hooks';
 import { Chip } from './chip';
 import { PlaceProfileSkeleton } from './place-profile-skeleton';
@@ -102,6 +103,25 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
     data: myReview,
     refetch: refetchMyReview,
   } = useMyReview(id);
+
+  // Photos strip built from loaded reviews (up to 8 unique photos)
+  const placePhotos = useMemo(() => {
+    const list: string[] = [];
+    for (const r of reviews) {
+      if (r.media_urls && Array.isArray(r.media_urls)) {
+        for (const url of r.media_urls) {
+          if (url && !list.includes(url)) {
+            list.push(url);
+            if (list.length >= 8) return list;
+          }
+        }
+      }
+    }
+    return list;
+  }, [reviews]);
+
+  const [photoViewerVisible, setPhotoViewerVisible] = useState<boolean>(false);
+  const [photoViewerIndex, setPhotoViewerIndex] = useState<number>(0);
 
   const onRefresh = useCallback(async () => {
     setIsRefreshing(true);
@@ -947,6 +967,51 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
             </View>
           ) : null}
 
+          {/* Photos Strip Section (Up to 8 thumbnails; hidden when 0 photos) */}
+          {placePhotos.length > 0 ? (
+            <View
+              style={[
+                styles.sectionCard,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  borderRadius: radius.lg,
+                  padding: spacing.md,
+                  marginBottom: spacing.lg,
+                },
+              ]}
+            >
+              <SectionHeader
+                title={strings.place.photosTitle}
+                subtitle={`(${placePhotos.length})`}
+              />
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={[
+                  styles.photosStrip,
+                  { gap: spacing.sm, paddingTop: spacing.xs },
+                ]}
+              >
+                {placePhotos.map((photoUrl, photoIdx) => (
+                  <PhotoThumbnail
+                    key={`place-photo-${photoIdx}-${photoUrl}`}
+                    uri={photoUrl}
+                    size={80}
+                    onPress={() => {
+                      setPhotoViewerIndex(photoIdx);
+                      setPhotoViewerVisible(true);
+                    }}
+                    accessibilityLabel={strings.reviews.reviewPhotoLabel.replace(
+                      '{index}',
+                      String(photoIdx + 1)
+                    )}
+                  />
+                ))}
+              </ScrollView>
+            </View>
+          ) : null}
+
           {/* Section Header for Reviews */}
           <SectionHeader
             title={strings.place.reviewsTitle}
@@ -1152,6 +1217,16 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
         onSelect={handleSaveSelect}
         onRemove={handleSaveRemove}
       />
+
+      {/* Place Photo Viewer */}
+      {placePhotos.length > 0 ? (
+        <PhotoViewer
+          visible={photoViewerVisible}
+          photos={placePhotos}
+          initialIndex={photoViewerIndex}
+          onClose={() => setPhotoViewerVisible(false)}
+        />
+      ) : null}
     </View>
   );
 }
@@ -1311,6 +1386,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   emptyWriteReviewText: {},
+  photosStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingBottom: 4,
+  },
   footerLoader: {
     alignItems: 'center',
     justifyContent: 'center',

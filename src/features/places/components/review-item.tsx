@@ -1,8 +1,9 @@
-import React, { memo, useMemo } from 'react';
-import { StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import React, { memo, useMemo, useState } from 'react';
+import { ScrollView, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { strings } from '@/config';
+import { PhotoThumbnail, PhotoViewer } from '@/features/reviews';
 import { useTheme } from '@/theme';
 import { GetPlaceReviewsResult } from '@/types/database';
 import { RatingStars } from './rating-stars';
@@ -52,6 +53,9 @@ export const ReviewItem = memo(function ReviewItem({
 
   const hasSubScores =
     review.taste !== null || review.value !== null || review.hygiene !== null;
+
+  const [viewerVisible, setViewerVisible] = useState(false);
+  const [viewerIndex, setViewerIndex] = useState(0);
 
   return (
     <View
@@ -322,6 +326,34 @@ export const ReviewItem = memo(function ReviewItem({
         </View>
       ) : null}
 
+      {/* Review Photos Row */}
+      {review.media_urls && review.media_urls.length > 0 ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={[
+            styles.photosRow,
+            { marginTop: spacing.sm, gap: spacing.xs },
+          ]}
+        >
+          {review.media_urls.map((photoUrl, photoIdx) => (
+            <PhotoThumbnail
+              key={`${photoUrl}-${photoIdx}`}
+              uri={photoUrl}
+              size={64}
+              onPress={() => {
+                setViewerIndex(photoIdx);
+                setViewerVisible(true);
+              }}
+              accessibilityLabel={strings.reviews.reviewPhotoLabel.replace(
+                '{index}',
+                String(photoIdx + 1)
+              )}
+            />
+          ))}
+        </ScrollView>
+      ) : null}
+
       {/* Owner Reply */}
       {review.reply_body ? (
         <View
@@ -389,6 +421,16 @@ export const ReviewItem = memo(function ReviewItem({
           </Text>
         </View>
       ) : null}
+
+      {/* Full-Screen Photo Viewer */}
+      {review.media_urls && review.media_urls.length > 0 ? (
+        <PhotoViewer
+          visible={viewerVisible}
+          photos={review.media_urls}
+          initialIndex={viewerIndex}
+          onClose={() => setViewerVisible(false)}
+        />
+      ) : null}
     </View>
   );
 });
@@ -443,6 +485,10 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   subScoreText: {},
+  photosRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
   ownerReplyContainer: {
     borderLeftWidth: 3,
     borderWidth: 1,

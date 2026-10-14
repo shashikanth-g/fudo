@@ -16,4 +16,5 @@ export type {
   RatingOption,
 } from './map';
 export { strings } from './strings';
+export * from './media';
 
