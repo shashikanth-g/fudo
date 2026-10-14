@@ -20,6 +20,14 @@ import { PLACE_TYPE_LABELS, PRICE_TIER_LABELS, strings } from '@/config';
 import { useOnlineStatus } from '@/features/map/hooks';
 import { useTheme } from '@/theme';
 import {
+  FavouriteButton,
+  FavouriteSheet,
+  useFavouriteMap,
+  useRemoveFavourite,
+  useSaveFavourite,
+} from '@/features/favourites';
+import {
+  FavouriteListType,
   GetPlaceReviewsResult,
   PlaceTimings,
 } from '@/types/database';
@@ -132,6 +140,26 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
       // User cancelled or dismissed share
     }
   }, [place]);
+
+  const [sheetVisible, setSheetVisible] = useState(false);
+  const { data: favouriteMap } = useFavouriteMap();
+  const saveMutation = useSaveFavourite();
+  const removeMutation = useRemoveFavourite();
+
+  const handleSaveSelect = useCallback(
+    (listType: FavouriteListType) => {
+      if (place) {
+        saveMutation.mutate({ placeId: place.id, listType });
+      }
+    },
+    [place, saveMutation]
+  );
+
+  const handleSaveRemove = useCallback(() => {
+    if (place) {
+      removeMutation.mutate(place.id);
+    }
+  }, [place, removeMutation]);
 
   const formattedHours = useMemo(() => {
     return place ? formatTimings(place.timings) : strings.place.hoursNotAvailable;
@@ -549,8 +577,8 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
             ) : null}
           </View>
 
-          {/* Action Buttons: Navigate (primary) and Share */}
-          <View style={[styles.actionButtonsRow, { gap: spacing.md, marginBottom: spacing.xl }]}>
+          {/* Action Buttons: Navigate (primary), Save, and Share */}
+          <View style={[styles.actionButtonsRow, { gap: spacing.sm, marginBottom: spacing.xl }]}>
             <TouchableOpacity
               onPress={handleNavigate}
               activeOpacity={0.8}
@@ -584,6 +612,13 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
                 {strings.place.navigateButton}
               </Text>
             </TouchableOpacity>
+
+            <FavouriteButton
+              placeId={place.id}
+              placeName={place.name}
+              variant="profile"
+              onPress={() => setSheetVisible(true)}
+            />
 
             <TouchableOpacity
               onPress={handleShare}
@@ -988,6 +1023,17 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
             colors={[colors.primary]}
           />
         }
+      />
+
+      {/* Save Bottom Sheet */}
+      <FavouriteSheet
+        visible={sheetVisible}
+        placeId={place.id}
+        placeName={place.name}
+        currentListType={place ? favouriteMap?.[place.id] : null}
+        onClose={() => setSheetVisible(false)}
+        onSelect={handleSaveSelect}
+        onRemove={handleSaveRemove}
       />
     </View>
   );

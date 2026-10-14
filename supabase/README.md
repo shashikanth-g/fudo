@@ -20,6 +20,7 @@ Execute the SQL files in `supabase/migrations/` in the following numerical order
 | **6** | [`006_security_fixes.sql`](./migrations/006_security_fixes.sql)                     | Implements nested-trigger bypass (`pg_trigger_depth() > 1`), locks `place_id`/`user_id` on reviews, enforces `status = 'pending'` on claims, anonymizes usernames (`fudo_` + hex), and refreshes least-privilege grants.        |
 | **7** | [`007_search_v2.sql`](./migrations/007_search_v2.sql)                               | Search v2: `is_open_now()` helper (supports overnight shifts, Asia/Kolkata timezone), `search_places()` v2 with `diets` & `open_now` filters and `place_lat`/`place_lng`/`is_open` outputs, `search_suggestions()` RPC, and `display_name <= 50` limit. |
 | **8** | [`008_place_profile.sql`](./migrations/008_place_profile.sql)                       | Place profile RPCs: `get_place_details(p_place_id)` (detailed place info, aggregated taste/value/hygiene ratings, open status, owner verified, lat/lng) and `get_place_reviews(p_place_id, p_page_size, p_page_offset)` (paginated reviews with reviewer profile and owner reply). |
+| **9** | [`009_favourites.sql`](./migrations/009_favourites.sql)                             | Favourites management: `get_my_favourites()` RPC (returns authenticated user's saved places, list type filtering, distance calculation, open_now status) and 500 max favourites limit trigger per user. |
 
 ---
 
@@ -120,6 +121,20 @@ select *
 from public.get_place_reviews(
   p_place_id := (select id from public.places where status = 'approved' limit 1),
   p_page_size := 10,
+  p_page_offset := 0
+);
+```
+
+### 8. Test Favourites RPC (`get_my_favourites`)
+
+```sql
+-- Retrieve current user's favourites (filtered by 'want_to_visit' with distance calculation)
+select *
+from public.get_my_favourites(
+  p_list_type := 'want_to_visit',
+  p_lat := 12.9784,
+  p_lng := 77.6408,
+  p_page_size := 20,
   p_page_offset := 0
 );
 ```

@@ -257,4 +257,34 @@ export interface GetPlaceReviewsResult {
   reply_at: string | null;
 }
 
+/**
+ * get_my_favourites RPC Types
+ */
+export interface GetMyFavouritesParams {
+  p_list_type?: FavouriteListType | null;
+  p_lat?: number | null;
+  p_lng?: number | null;
+  p_page_size?: number;
+  p_page_offset?: number;
+}
+
+export interface GetMyFavouritesResult {
+  id: string;
+  name: string;
+  place_type: PlaceType;
+  address: string | null;
+  cover_url: string | null;
+  price_tier: PriceTier | null;
+  diet_type: DietType | null;
+  rating_avg: number;
+  rating_count: number;
+  is_open: boolean | null;
+  is_owner_verified: boolean;
+  place_lat: number | null;
+  place_lng: number | null;
+  distance_m: number | null;
+  list_type: FavouriteListType;
+  saved_at: string;
+}
+
 

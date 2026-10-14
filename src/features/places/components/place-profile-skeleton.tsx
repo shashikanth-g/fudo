@@ -128,6 +128,17 @@ export function PlaceProfileSkeleton() {
               },
             ]}
           />
+          <Animated.View
+            style={[
+              styles.buttonSkeleton,
+              {
+                backgroundColor: colors.surfaceSubtle,
+                borderRadius: radius.md,
+                opacity: opacityAnim,
+                flex: 1,
+              },
+            ]}
+          />
         </View>
 
         {/* About box skeleton */}

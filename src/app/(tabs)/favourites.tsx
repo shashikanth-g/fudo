@@ -1,6 +1,6 @@
 import React from 'react';
-import { FavouritesPlaceholder } from '@/features/favourites/components/favourites-placeholder';
+import { FavouritesScreen } from '@/features/favourites';
 
-export default function FavouritesScreen() {
-  return <FavouritesPlaceholder />;
+export default function FavouritesTabRoute() {
+  return <FavouritesScreen />;
 }

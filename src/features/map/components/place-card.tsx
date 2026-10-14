@@ -10,6 +10,7 @@ import {
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { PLACE_TYPE_LABELS, PRICE_TIER_LABELS, strings } from '@/config';
+import { FavouriteButton } from '@/features/favourites/components/favourite-button';
 import { useTheme } from '@/theme';
 import { PlaceItem } from '../types';
 import { formatDistance } from '../utils';
@@ -17,6 +18,7 @@ import { formatDistance } from '../utils';
 export interface PlaceCardProps {
   place: PlaceItem;
   onPress: () => void;
+  onHeartPress?: () => void;
   variant?: 'list' | 'compact';
   style?: StyleProp<ViewStyle>;
 }
@@ -24,6 +26,7 @@ export interface PlaceCardProps {
 export const PlaceCard = memo(function PlaceCard({
   place,
   onPress,
+  onHeartPress,
   variant = 'list',
   style,
 }: PlaceCardProps) {
@@ -98,54 +101,64 @@ export const PlaceCard = memo(function PlaceCard({
       {/* Place Details */}
       <View style={[styles.content, { marginLeft: spacing.md }]}>
         <View style={styles.topRow}>
-          <Text
-            numberOfLines={1}
-            style={[
-              styles.name,
-              {
-                color: colors.text,
-                fontFamily: typography.fontFamily.bold,
-                fontSize: isCompact ? typography.sizes.base : typography.sizes.lg,
-              },
-            ]}
-          >
-            {place.name}
-          </Text>
-
-          {/* Verified Badge */}
-          {place.is_owner_verified ? (
-            <View
+          <View style={styles.nameContainer}>
+            <Text
+              numberOfLines={1}
               style={[
-                styles.verifiedBadge,
+                styles.name,
                 {
-                  backgroundColor: colors.primaryMuted,
-                  borderRadius: radius.full,
-                  paddingHorizontal: spacing.xs,
-                  paddingVertical: 2,
-                  marginLeft: spacing.xs,
+                  color: colors.text,
+                  fontFamily: typography.fontFamily.bold,
+                  fontSize: isCompact ? typography.sizes.base : typography.sizes.lg,
                 },
               ]}
             >
-              <Ionicons
-                name="checkmark-circle"
-                size={12}
-                color={colors.primary}
-                style={{ marginRight: 2 }}
-              />
-              <Text
+              {place.name}
+            </Text>
+
+            {/* Verified Badge */}
+            {place.is_owner_verified ? (
+              <View
                 style={[
-                  styles.verifiedText,
+                  styles.verifiedBadge,
                   {
-                    color: colors.primary,
-                    fontFamily: typography.fontFamily.medium,
-                    fontSize: typography.sizes.xs,
+                    backgroundColor: colors.primaryMuted,
+                    borderRadius: radius.full,
+                    paddingHorizontal: spacing.xs,
+                    paddingVertical: 2,
+                    marginLeft: spacing.xs,
                   },
                 ]}
               >
-                {strings.map.verifiedBadge}
-              </Text>
-            </View>
-          ) : null}
+                <Ionicons
+                  name="checkmark-circle"
+                  size={12}
+                  color={colors.primary}
+                  style={{ marginRight: 2 }}
+                />
+                <Text
+                  style={[
+                    styles.verifiedText,
+                    {
+                      color: colors.primary,
+                      fontFamily: typography.fontFamily.medium,
+                      fontSize: typography.sizes.xs,
+                    },
+                  ]}
+                >
+                  {strings.map.verifiedBadge}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+
+          {/* Heart Toggle */}
+          <FavouriteButton
+            placeId={place.id}
+            placeName={place.name}
+            variant="icon"
+            onPress={onHeartPress}
+          />
         </View>
 
         {/* Category, Price, and Open/Closed Status */}
@@ -313,8 +326,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  name: {
+  nameContainer: {
     flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginRight: 6,
+  },
+  name: {
+    flexShrink: 1,
   },
   verifiedBadge: {
     flexDirection: 'row',

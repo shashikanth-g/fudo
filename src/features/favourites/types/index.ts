@@ -1,21 +1,15 @@
-export interface FavouriteItem {
-  id: string;
-  placeId: string;
-  placeName: string;
-  category: string;
-  savedAt: string;
-  note?: string;
-}
+import { FavouriteListType, GetMyFavouritesResult } from '@/types/database';
 
-export interface FavouritesQuery {
-  page: number;
-  pageSize: number;
-}
+export type { FavouriteListType, GetMyFavouritesResult };
 
-export interface PaginatedResponse<T> {
-  data: T[];
-  page: number;
-  pageSize: number;
-  hasMore: boolean;
-  total: number;
+/**
+ * Lightweight map of place_id -> list_type for instant status checks across the app.
+ */
+export type FavouriteMap = Record<string, FavouriteListType>;
+
+export interface ListMyFavouritesParams {
+  listType?: FavouriteListType | null;
+  lat?: number | null;
+  lng?: number | null;
+  pageOffset?: number;
 }
