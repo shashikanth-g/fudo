@@ -11,10 +11,10 @@ export function useCreateReview() {
 
   return useMutation<ReviewData, Error, CreateReviewParams>({
     mutationFn: params => createReview(params),
-    onSuccess: data => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['placeDetails'] });
       queryClient.invalidateQueries({ queryKey: ['placeReviews'] });
-      queryClient.invalidateQueries({ queryKey: ['myReview', data.place_id] });
+      queryClient.invalidateQueries({ queryKey: ['myReview'] });
       queryClient.invalidateQueries({ queryKey: ['nearbyPlaces'] });
       queryClient.invalidateQueries({ queryKey: ['myFavourites'] });
     },
@@ -26,17 +26,17 @@ export function useUpdateReview() {
 
   return useMutation<ReviewData, Error, UpdateReviewParams>({
     mutationFn: params => updateReview(params),
-    onSuccess: data => {
+    onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['placeDetails'] });
       queryClient.invalidateQueries({ queryKey: ['placeReviews'] });
-      queryClient.invalidateQueries({ queryKey: ['myReview', data.place_id] });
+      queryClient.invalidateQueries({ queryKey: ['myReview'] });
       queryClient.invalidateQueries({ queryKey: ['nearbyPlaces'] });
       queryClient.invalidateQueries({ queryKey: ['myFavourites'] });
     },
   });
 }
 
-export function useDeleteReview(placeId?: string) {
+export function useDeleteReview(_placeId?: string) {
   const queryClient = useQueryClient();
 
   return useMutation<void, Error, string>({
@@ -44,11 +44,7 @@ export function useDeleteReview(placeId?: string) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['placeDetails'] });
       queryClient.invalidateQueries({ queryKey: ['placeReviews'] });
-      if (placeId) {
-        queryClient.invalidateQueries({ queryKey: ['myReview', placeId] });
-      } else {
-        queryClient.invalidateQueries({ queryKey: ['myReview'] });
-      }
+      queryClient.invalidateQueries({ queryKey: ['myReview'] });
       queryClient.invalidateQueries({ queryKey: ['nearbyPlaces'] });
       queryClient.invalidateQueries({ queryKey: ['myFavourites'] });
     },

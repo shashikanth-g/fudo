@@ -218,7 +218,30 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
 
   // Loading state
   if (isLoadingDetails && !place) {
-    return <PlaceProfileSkeleton />;
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.background }}>
+        <PlaceProfileSkeleton />
+        <TouchableOpacity
+          onPress={() => router.back()}
+          accessibilityRole="button"
+          accessibilityLabel={strings.place.backButton}
+          activeOpacity={0.8}
+          style={[
+            styles.floatingBackButton,
+            {
+              top: Math.max(insets.top, 16) + spacing.xs,
+              left: spacing.md,
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              borderRadius: radius.full,
+              shadowColor: colors.text,
+            },
+          ]}
+        >
+          <Ionicons name="arrow-back" size={22} color={colors.text} />
+        </TouchableOpacity>
+      </View>
+    );
   }
 
   // Error state

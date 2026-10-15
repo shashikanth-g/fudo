@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { MyPlaceItem } from '@/types/database';
+import { useSession } from '@/features/auth';
 import { getMyPlaces } from '../api';
 
 const PAGE_SIZE = 20;
@@ -9,8 +10,11 @@ const PAGE_SIZE = 20;
  * Infinite query hook for fetching the current user's submitted and owned places.
  */
 export function useMyPlaces() {
+  const { user } = useSession();
+  const userId = user?.id;
+
   const query = useInfiniteQuery<MyPlaceItem[]>({
-    queryKey: ['my-places'],
+    queryKey: ['my-places', userId],
     queryFn: ({ pageParam = 0 }) => getMyPlaces(pageParam as number, PAGE_SIZE),
     initialPageParam: 0,
     getNextPageParam: (lastPage, allPages) => {
@@ -19,6 +23,7 @@ export function useMyPlaces() {
       }
       return allPages.length * PAGE_SIZE;
     },
+    enabled: Boolean(userId),
     staleTime: 1000 * 60 * 2,
   });
 

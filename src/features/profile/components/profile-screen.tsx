@@ -12,6 +12,7 @@ import { Href, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, ScreenContainer } from '@/components';
 import { strings } from '@/config';
+import { useIsAdmin } from '@/features/admin';
 import { useProfile, useSession } from '@/features/auth';
 import { useTheme } from '@/theme';
 
@@ -19,7 +20,12 @@ export function ProfileScreen() {
   const router = useRouter();
   const { logOut } = useSession();
   const { data: profile, isLoading, isError, refetch } = useProfile();
+  const { isAdmin, refetch: refetchIsAdmin } = useIsAdmin();
   const { colors, spacing, radius, typography } = useTheme();
+
+  React.useEffect(() => {
+    refetchIsAdmin();
+  }, [refetchIsAdmin]);
 
   const handleLogOut = () => {
     const title = strings.profile.logOutDialog.title;
@@ -436,6 +442,68 @@ export function ProfileScreen() {
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
         </TouchableOpacity>
+
+        {isAdmin && (
+          <>
+            <View style={[styles.menuDivider, { backgroundColor: colors.border }]} />
+
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={() => router.push('/admin' as Href)}
+              accessibilityRole="button"
+              accessibilityLabel={strings.admin.profileRow}
+              style={[styles.menuRow, { paddingVertical: spacing.md, paddingHorizontal: spacing.md }]}
+            >
+              <View style={styles.menuLeft}>
+                <Ionicons
+                  name="shield-checkmark-outline"
+                  size={20}
+                  color={colors.primary}
+                  style={{ marginRight: spacing.sm }}
+                />
+                <Text
+                  style={[
+                    styles.menuTitle,
+                    {
+                      color: colors.text,
+                      fontFamily: typography.fontFamily.medium,
+                      fontSize: typography.sizes.base,
+                    },
+                  ]}
+                >
+                  {strings.admin.profileRow}
+                </Text>
+                <View
+                  style={[
+                    styles.adminBadge,
+                    {
+                      backgroundColor: colors.primaryMuted,
+                      borderColor: colors.primary,
+                      borderRadius: radius.full,
+                      paddingHorizontal: spacing.xs + 3,
+                      paddingVertical: 1,
+                      marginLeft: spacing.xs,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.adminBadgeText,
+                      {
+                        color: colors.primary,
+                        fontFamily: typography.fontFamily.bold,
+                        fontSize: 10,
+                      },
+                    ]}
+                  >
+                    {strings.admin.badge.toUpperCase()}
+                  </Text>
+                </View>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+            </TouchableOpacity>
+          </>
+        )}
       </View>
 
       {/* Log Out Action */}
@@ -549,5 +617,13 @@ const styles = StyleSheet.create({
   menuDivider: {
     height: StyleSheet.hairlineWidth,
     marginLeft: 44,
+  },
+  adminBadge: {
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  adminBadgeText: {
+    letterSpacing: 0.5,
   },
 });

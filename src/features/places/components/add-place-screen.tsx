@@ -11,6 +11,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MapView, { Region } from 'react-native-maps';
 import * as Location from 'expo-location';
 import { Href, useRouter } from 'expo-router';
@@ -42,6 +43,7 @@ const STEP_LABELS = [
 
 export function AddPlaceScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { session } = useSession();
   const { colors, radius, spacing, typography } = useTheme();
   const submitPlaceMutation = useSubmitPlace();
@@ -304,7 +306,7 @@ export function AddPlaceScreen() {
   // ---------------------------------------------------------------------------
   if (isSuccess) {
     return (
-      <View style={[styles.screen, { backgroundColor: colors.background, padding: spacing.xl }]}>
+      <View style={[styles.screen, { backgroundColor: colors.background, padding: spacing.xl, paddingTop: Math.max(insets.top, spacing.xl) }]}>
         <View style={styles.successCenter}>
           <View
             style={[
@@ -381,7 +383,7 @@ export function AddPlaceScreen() {
           {
             backgroundColor: colors.surface,
             borderBottomColor: colors.border,
-            paddingTop: Platform.OS === 'ios' ? 52 : 16,
+            paddingTop: Math.max(insets.top, 16),
             paddingBottom: spacing.sm,
             paddingHorizontal: spacing.md,
           },
@@ -408,12 +410,15 @@ export function AddPlaceScreen() {
         </TouchableOpacity>
 
         <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
           style={[
             styles.headerTitle,
             {
               color: colors.text,
               fontFamily: typography.fontFamily.bold,
-              fontSize: typography.sizes.lg,
+              fontSize: typography.sizes.base,
             },
           ]}
         >

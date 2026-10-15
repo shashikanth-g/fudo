@@ -1,4 +1,4 @@
-import { PlaceType, PriceTier } from '@/types/database';
+import { DietType, PlaceType, PriceTier } from '@/types/database';
 
 export interface MapCoordinates {
   latitude: number;
@@ -34,6 +34,12 @@ export const PRICE_TIER_LABELS: Record<PriceTier, string> = {
   3: '₹100-200',
   4: '₹200-500',
   5: '₹500+',
+};
+
+export const DIET_TYPE_LABELS: Record<DietType, string> = {
+  veg: 'Veg',
+  non_veg: 'Non-veg',
+  both: 'Both',
 };
 
 export interface CategoryOption {

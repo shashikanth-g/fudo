@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Session, User } from '@supabase/supabase-js';
+import { useQueryClient } from '@tanstack/react-query';
 import { strings } from '@/config';
 import { supabase } from '@/lib/supabase';
 import { Profile } from '@/types/database';
@@ -9,9 +10,11 @@ import { AuthContextValue, LogInParams, ProfileSetupParams, SignUpParams } from 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function SessionProvider({ children }: { children: React.ReactNode }) {
+  const queryClient = useQueryClient();
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const previousUserIdRef = React.useRef<string | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -28,6 +31,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
         if (!isMounted) return;
 
         if (sessionError || !initialSession) {
+          queryClient.cancelQueries();
+          queryClient.clear();
+          previousUserIdRef.current = null;
           setSession(null);
           setUser(null);
           return;
@@ -52,6 +58,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
           if (isNetworkError) {
             // Keep saved session for offline users
+            previousUserIdRef.current = initialSession.user?.id ?? null;
             setSession(initialSession);
             setUser(initialSession.user ?? null);
           } else if (
@@ -61,25 +68,45 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
           ) {
             // Stale / deleted account: sign out and clear local state
             await supabase.auth.signOut().catch(() => {});
+            queryClient.cancelQueries();
+            queryClient.clear();
+            previousUserIdRef.current = null;
             setSession(null);
             setUser(null);
           } else {
             // Other auth errors
             await supabase.auth.signOut().catch(() => {});
+            queryClient.cancelQueries();
+            queryClient.clear();
+            previousUserIdRef.current = null;
             setSession(null);
             setUser(null);
           }
         } else if (!validatedUser) {
           // No user returned
           await supabase.auth.signOut().catch(() => {});
+          queryClient.cancelQueries();
+          queryClient.clear();
+          previousUserIdRef.current = null;
           setSession(null);
           setUser(null);
         } else {
+          if (
+            previousUserIdRef.current &&
+            previousUserIdRef.current !== validatedUser.id
+          ) {
+            queryClient.cancelQueries();
+            queryClient.clear();
+          }
+          previousUserIdRef.current = validatedUser.id;
           setSession(initialSession);
           setUser(validatedUser);
         }
       } catch {
         if (isMounted) {
+          queryClient.cancelQueries();
+          queryClient.clear();
+          previousUserIdRef.current = null;
           setSession(null);
           setUser(null);
         }
@@ -98,6 +125,26 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, currentSession) => {
       if (!isMounted) return;
+
+      const newUserId = currentSession?.user?.id ?? null;
+
+      if (event === 'SIGNED_OUT') {
+        queryClient.cancelQueries();
+        queryClient.clear();
+        previousUserIdRef.current = null;
+      } else if (
+        previousUserIdRef.current &&
+        newUserId &&
+        previousUserIdRef.current !== newUserId
+      ) {
+        // User changed (e.g. logged into a different account)
+        queryClient.cancelQueries();
+        queryClient.clear();
+        previousUserIdRef.current = newUserId;
+      } else if (newUserId) {
+        previousUserIdRef.current = newUserId;
+      }
+
       // Prevent INITIAL_SESSION event from overriding the async validation
       if (!initialValidationDone && event === 'INITIAL_SESSION') {
         return;
@@ -113,7 +160,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       isMounted = false;
       subscription.unsubscribe();
     };
-  }, []);
+  }, [queryClient]);
 
   const refreshSession = async () => {
     const {
@@ -124,8 +171,11 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   };
 
   const handleSignUp = async (params: SignUpParams) => {
+    queryClient.cancelQueries();
+    queryClient.clear();
     const res = await signUpWithEmail(params);
     if (res.session) {
+      previousUserIdRef.current = res.user?.id ?? null;
       setSession(res.session);
       setUser(res.user);
     }
@@ -133,8 +183,11 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   };
 
   const handleLogIn = async (params: LogInParams) => {
+    queryClient.cancelQueries();
+    queryClient.clear();
     const res = await signInWithEmail(params);
     if (res.session) {
+      previousUserIdRef.current = res.user?.id ?? null;
       setSession(res.session);
       setUser(res.user);
     }
@@ -142,6 +195,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
   };
 
   const handleLogOut = async () => {
+    queryClient.cancelQueries();
+    queryClient.clear();
+    previousUserIdRef.current = null;
     await signOutUser();
     setSession(null);
     setUser(null);

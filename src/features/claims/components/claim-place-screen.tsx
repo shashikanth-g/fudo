@@ -10,6 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Href, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, TextField } from '@/components';
@@ -24,6 +25,7 @@ export interface ClaimPlaceScreenProps {
 
 export function ClaimPlaceScreen({ placeId }: ClaimPlaceScreenProps) {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { colors, radius, spacing, typography } = useTheme();
   const { data: place, isLoading: isPlaceLoading } = usePlaceDetails(placeId);
   const claimPlaceMutation = useClaimPlace();
@@ -81,7 +83,7 @@ export function ClaimPlaceScreen({ placeId }: ClaimPlaceScreenProps) {
   // Success view
   if (isSuccess) {
     return (
-      <View style={[styles.screen, { backgroundColor: colors.background, padding: spacing.xl }]}>
+      <View style={[styles.screen, { backgroundColor: colors.background, padding: spacing.xl, paddingTop: Math.max(insets.top, spacing.xl) }]}>
         <View style={styles.successCenter}>
           <View
             style={[
@@ -155,7 +157,7 @@ export function ClaimPlaceScreen({ placeId }: ClaimPlaceScreenProps) {
           {
             backgroundColor: colors.surface,
             borderBottomColor: colors.border,
-            paddingTop: Platform.OS === 'ios' ? 52 : 16,
+            paddingTop: Math.max(insets.top, 16),
             paddingBottom: spacing.sm,
             paddingHorizontal: spacing.md,
           },
@@ -172,12 +174,15 @@ export function ClaimPlaceScreen({ placeId }: ClaimPlaceScreenProps) {
         </TouchableOpacity>
 
         <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
           style={[
             styles.headerTitle,
             {
               color: colors.text,
               fontFamily: typography.fontFamily.bold,
-              fontSize: typography.sizes.lg,
+              fontSize: typography.sizes.base,
             },
           ]}
         >

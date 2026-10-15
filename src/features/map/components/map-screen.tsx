@@ -4,13 +4,13 @@ import {
   FlatList,
   Keyboard,
   Linking,
-  Platform,
   RefreshControl,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MapView, { Region } from 'react-native-maps';
 import { Href, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -39,6 +39,7 @@ type ViewMode = 'map' | 'list';
 
 export function MapScreenContent() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { colors, isDark, radius, spacing, typography } = useTheme();
 
   const [viewMode, setViewMode] = useState<ViewMode>('map');
@@ -357,7 +358,7 @@ export function MapScreenContent() {
           {
             backgroundColor: colors.surface,
             borderBottomColor: colors.border,
-            paddingTop: Platform.OS === 'ios' ? 44 : 32,
+            paddingTop: Math.max(insets.top, 16) + 4,
             paddingBottom: 4,
           },
         ]}

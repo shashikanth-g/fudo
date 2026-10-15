@@ -427,6 +427,8 @@ export const ReviewForm = memo(function ReviewForm({
           <View style={styles.headerTitleColumn}>
             <Text
               numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.8}
               style={[
                 styles.modalTitle,
                 {
@@ -442,6 +444,8 @@ export const ReviewForm = memo(function ReviewForm({
             </Text>
             <Text
               numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.8}
               style={[
                 styles.placeNameSubtitle,
                 {

@@ -2,13 +2,13 @@ import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
-  Platform,
   RefreshControl,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Href, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, SegmentedControl, StatusChip } from '@/components';
@@ -36,6 +36,7 @@ function formatDate(isoString: string): string {
 
 export function MyPlacesScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { session } = useSession();
   const { colors, radius, spacing, typography } = useTheme();
 
@@ -280,7 +281,7 @@ export function MyPlacesScreen() {
           {
             backgroundColor: colors.surface,
             borderBottomColor: colors.border,
-            paddingTop: Platform.OS === 'ios' ? 52 : 16,
+            paddingTop: Math.max(insets.top, 16),
             paddingBottom: spacing.sm,
             paddingHorizontal: spacing.md,
           },
@@ -297,12 +298,15 @@ export function MyPlacesScreen() {
         </TouchableOpacity>
 
         <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.8}
           style={[
             styles.headerTitle,
             {
               color: colors.text,
               fontFamily: typography.fontFamily.bold,
-              fontSize: typography.sizes.lg,
+              fontSize: typography.sizes.base,
             },
           ]}
         >
