@@ -24,6 +24,7 @@ Execute the SQL files in `supabase/migrations/` in the following numerical order
 | **10** | [`010_reviews_hardening.sql`](./migrations/010_reviews_hardening.sql)               | Reviews hardening & Place profile: `get_place_details()` updated with `is_mine` flag, `limit_reviews_per_day()` (20 per 24h), `normalize_review()` (whitespace trim), and `media_urls <= 5` constraint. |
 | **11** | [`011_review_media_storage.sql`](./migrations/011_review_media_storage.sql)       | Review media storage: creates public `review-media` bucket (2 MB limit, JPEG/PNG/WebP), user-folder RLS policies on `storage.objects`, and `validate_review_media()` trigger preventing unauthorized URLs. |
 | **12** | [`012_add_and_claim_place.sql`](./migrations/012_add_and_claim_place.sql)         | Place submission, duplicate detection, ownership claiming & admin helpers: public `place-media` storage bucket + user folder RLS, cover validation trigger on `places`, 5/day submission rate limit trigger, `find_similar_places()` duplicate detection RPC, `submit_place()` RPC, `claim_place()` RPC with constraints on `place_claims`, and admin helpers (`approve_place`, `reject_place`, `approve_claim`, `reject_claim`). |
+| **13** | [`013_admin_backend.sql`](./migrations/013_admin_backend.sql)                     | Admin backend: `admin_actions` audit log table (RLS enabled, direct access revoked), `admin_overview()`, `admin_list_pending_places()`, `admin_list_claims()`, `admin_list_places()`, `admin_list_owners()`, `admin_review_place()`, `admin_review_claim()`, `admin_set_verified()`, and `admin_list_actions()`. All functions are security definer, search_path = '', requiring `public.is_admin()`. |
 
 ---
 
@@ -319,6 +320,158 @@ Sets the claim status to `'rejected'`.
 -- Replace with the claim UUID to reject
 select public.reject_claim('00000000-0000-0000-0000-000000000000'::uuid);
 ```
+
+---
+
+## 🛡️ Admin Backend System (Migration 013)
+
+Migration `013_admin_backend.sql` introduces an enterprise-grade administrative backend suite with audit logging, operational metrics, submission reviews, ownership claim verifications, and user account management.
+
+### Security Architecture
+
+- **Strict Access Control**: Every administrative function is `security definer` with `set search_path = ''` (preventing search-path hijack vulnerabilities). All schema references are explicitly qualified (e.g., `public.places`, `public.ST_Y`, `public.similarity`).
+- **Authorization Guard**: The first statement in every function validates admin privileges:
+  ```sql
+  if not public.is_admin() then
+    raise exception 'Not authorized' using errcode = '42501';
+  end if;
+  ```
+- **Execution Rights**: Public and anonymous access is explicitly revoked (`revoke execute from public, anon`), and granted only to `authenticated` users who belong to `public.admins`.
+- **Immutable Audit Logging**: Actions are recorded into `public.admin_actions` with RLS enabled and zero direct access policies.
+
+---
+
+### Promoting an Admin User
+
+To grant administrative privileges to a user, execute the following SQL snippet in the Supabase SQL Editor:
+
+```sql
+-- Make a user an admin by their email address:
+insert into public.admins (user_id)
+select id from auth.users
+where email = 'YOUR_EMAIL'
+on conflict do nothing;
+```
+
+---
+
+### Testing Admin RPCs in Supabase SQL Editor
+
+To simulate an authenticated session as an admin user directly inside the Supabase SQL Editor without affecting production data, use `set_config('request.jwt.claims', ...)` inside a rolled-back transaction:
+
+```sql
+begin;
+  -- 1. Simulate authenticated JWT session (replace YOUR_ADMIN_UUID with the user's UUID)
+  select set_config(
+    'request.jwt.claims',
+    '{"sub": "YOUR_ADMIN_UUID", "role": "authenticated"}',
+    true
+  );
+
+  -- 2. Switch local role to authenticated
+  set local role authenticated;
+
+  -- 3. Verify admin authorization & query operational metrics
+  select * from public.admin_overview();
+
+  -- 4. Test pending place listings with duplicate detection
+  select id, name, place_type, possible_duplicates, submitter_username
+  from public.admin_list_pending_places(p_page_size := 5, p_page_offset := 0);
+
+  -- 5. Test ownership claim listings
+  select id, status, place_name, claimant_username, contact_phone
+  from public.admin_list_claims(p_status := 'pending', p_page_size := 5, p_page_offset := 0);
+
+  -- 6. Test place directory search
+  select id, name, status, rating_avg, owner_username
+  from public.admin_list_places(p_query := null, p_status := null, p_page_size := 5, p_page_offset := 0);
+
+  -- 7. Test owner directory listing
+  select id, username, display_name, is_verified, owned_places_count
+  from public.admin_list_owners(p_page_size := 5, p_page_offset := 0);
+
+  -- 8. Test administrative audit log
+  select id, action, target_type, target_id, note, admin_username, created_at
+  from public.admin_list_actions(p_page_size := 5, p_page_offset := 0);
+
+-- 9. Rollback transaction so test actions do not persist
+rollback;
+```
+
+---
+
+### RPC Functions & Tables Reference
+
+#### 1. Table: `public.admin_actions`
+Immutable audit log of all administrative interventions.
+- **Columns**: `id` (uuid, PK), `admin_id` (uuid, references `auth.users`), `action` (text), `target_type` (text), `target_id` (uuid), `note` (text), `created_at` (timestamptz).
+- **Access**: Row Level Security enabled with no policies; all permissions revoked from `public`, `anon`, and `authenticated`. Accessible strictly via security definer admin functions.
+
+#### 2. `admin_overview()`
+Returns single-row operational counts across the system:
+- `pending_places`: Count of places with `status = 'pending'`.
+- `pending_claims`: Count of ownership claims with `status = 'pending'`.
+- `approved_places`: Count of places with `status = 'approved'`.
+- `total_users`: Total profiles in the system.
+- `owner_accounts`: Profiles with `account_type = 'owner'`.
+- `verified_owners`: Profiles with `account_type = 'owner'` and `is_verified = true`.
+- `total_reviews`: Total reviews submitted across all places.
+- `reviews_last_7_days`: Reviews created within the last 7 days (`now() - interval '7 days'`).
+
+#### 3. `admin_list_pending_places(p_page_size int default 20, p_page_offset int default 0)`
+Lists places awaiting review, ordered oldest first (`created_at asc`).
+- **Pagination**: `p_page_size` capped between 1 and 50.
+- **Includes**: Full place information, coordinates (`place_lat`, `place_lng`), submitter profile (`submitter_id`, `submitter_username`, `submitter_display_name`, `submitter_account_type`), and `possible_duplicates`.
+- **Duplicate Detection**: Evaluates approved places within 150 meters with matching name (`ILIKE` substring or `similarity >= 0.35`).
+
+#### 4. `admin_list_claims(p_status text default 'pending', p_page_size int default 20, p_page_offset int default 0)`
+Lists ownership claims filtered by status (`'pending'`, `'approved'`, or `'rejected'`), ordered newest first (`created_at desc`).
+- **Validation**: Rejects invalid status values with friendly exceptions.
+- **Includes**: Claim details, contact phone, place information (`place_name`, `place_address`), and claimant profile (`claimant_username`, `claimant_display_name`, `claimant_is_verified`).
+
+#### 5. `admin_list_places(p_query text default null, p_status text default null, p_page_size int default 20, p_page_offset int default 0)`
+Searches the entire place directory by name and status.
+- **Filters**: Optional substring name filter (`ILIKE`) and status filter (`'pending'`, `'approved'`, `'rejected'`).
+- **Output**: Place details, status, rating metrics (`rating_avg`, `rating_count`), owner username, submitter ID (`created_by`), and source. Ordered newest first.
+
+#### 6. `admin_list_owners(p_page_size int default 20, p_page_offset int default 0)`
+Lists all business owner profiles.
+- **Filter**: Profiles where `account_type = 'owner'` OR who own at least one place.
+- **Output**: `id`, `username`, `display_name`, `is_verified`, `owned_places_count`, and `created_at`.
+
+#### 7. `admin_review_place(p_place_id uuid, p_decision text, p_reason text default null)`
+Updates place review status and writes an audit log.
+- **Decisions**:
+  - `'approve'` -> Sets `places.status = 'approved'`.
+  - `'reject'` -> Sets `places.status = 'rejected'` (requires `p_reason` >= 3 chars).
+  - `'reopen'` -> Sets `places.status = 'pending'`.
+- **Audit**: Inserts into `admin_actions` with `action = 'place_' || p_decision`, `target_type = 'place'`, `target_id = p_place_id`, `note = p_reason`.
+- **Returns**: The new place status string.
+
+#### 8. `admin_review_claim(p_claim_id uuid, p_decision text, p_verify boolean default true, p_reason text default null)`
+Adjudicates place ownership claims.
+- **Decisions**:
+  - `'approve'`:
+    - Validates claim is currently `pending` and place does not already have an owner.
+    - Sets claim status to `'approved'`.
+    - Sets `places.owner_id = claimant_id` and ensures `places.status = 'approved'`.
+    - Automatically rejects other competing pending claims for that place.
+    - If `p_verify` is true (default), marks claimant `profiles.is_verified = true`.
+  - `'reject'`:
+    - Requires `p_reason` >= 3 characters.
+    - Sets claim status to `'rejected'`.
+- **Audit**: Inserts into `admin_actions` with `action = 'claim_' || p_decision`.
+- **Returns**: The new claim status string.
+
+#### 9. `admin_set_verified(p_profile_id uuid, p_verified boolean, p_reason text default null)`
+Directly manages verification badges for user or business profiles.
+- **Rules**: Reason >= 3 characters required when revoking verification (`p_verified = false`).
+- **Audit**: Inserts into `admin_actions` with `action = 'profile_verify'` or `'profile_unverify'`.
+- **Returns**: The new boolean verification state.
+
+#### 10. `admin_list_actions(p_page_size int default 20, p_page_offset int default 0)`
+Chronological audit log of all administrative actions, ordered newest first (`created_at desc`).
+- **Output**: Action ID, action name, target type and ID, admin note, timestamp, and executing admin's `admin_username`.
 
 ---
 

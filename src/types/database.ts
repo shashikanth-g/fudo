@@ -356,4 +356,146 @@ export interface MyClaimItem {
   place_cover_url: string | null;
 }
 
+/**
+ * Admin Backend Types (Migration 013)
+ */
+export interface AdminAction {
+  id: string;
+  admin_id: string;
+  action: string;
+  target_type: string;
+  target_id: string | null;
+  note: string | null;
+  created_at: string;
+}
+
+export interface AdminOverviewResult {
+  pending_places: number;
+  pending_claims: number;
+  approved_places: number;
+  total_users: number;
+  owner_accounts: number;
+  verified_owners: number;
+  total_reviews: number;
+  reviews_last_7_days: number;
+}
+
+export interface AdminListPendingPlacesParams {
+  p_page_size?: number;
+  p_page_offset?: number;
+}
+
+export interface AdminListPendingPlacesResult {
+  id: string;
+  name: string;
+  place_type: PlaceType;
+  address: string | null;
+  description: string | null;
+  cover_url: string | null;
+  price_tier: PriceTier | null;
+  diet_type: DietType | null;
+  place_lat: number | null;
+  place_lng: number | null;
+  created_at: string;
+  submitter_id: string | null;
+  submitter_username: string | null;
+  submitter_display_name: string | null;
+  submitter_account_type: AccountType | null;
+  possible_duplicates: number;
+}
+
+export interface AdminListClaimsParams {
+  p_status?: ClaimStatus;
+  p_page_size?: number;
+  p_page_offset?: number;
+}
+
+export interface AdminListClaimsResult {
+  id: string;
+  status: ClaimStatus;
+  note: string | null;
+  contact_phone: string | null;
+  created_at: string;
+  place_id: string;
+  place_name: string;
+  place_address: string | null;
+  claimant_id: string;
+  claimant_username: string;
+  claimant_display_name: string | null;
+  claimant_is_verified: boolean;
+}
+
+export interface AdminListPlacesParams {
+  p_query?: string | null;
+  p_status?: PlaceStatus | null;
+  p_page_size?: number;
+  p_page_offset?: number;
+}
+
+export interface AdminListPlacesResult {
+  id: string;
+  name: string;
+  place_type: PlaceType;
+  status: PlaceStatus;
+  owner_id: string | null;
+  owner_username: string | null;
+  rating_avg: number;
+  rating_count: number;
+  created_at: string;
+  created_by: string | null;
+  source: string | null;
+}
+
+export interface AdminListOwnersParams {
+  p_page_size?: number;
+  p_page_offset?: number;
+}
+
+export interface AdminListOwnersResult {
+  id: string;
+  username: string;
+  display_name: string | null;
+  is_verified: boolean;
+  owned_places_count: number;
+  created_at: string;
+}
+
+export type AdminPlaceDecision = 'approve' | 'reject' | 'reopen';
+
+export interface AdminReviewPlaceParams {
+  p_place_id: string;
+  p_decision: AdminPlaceDecision;
+  p_reason?: string | null;
+}
+
+export type AdminClaimDecision = 'approve' | 'reject';
+
+export interface AdminReviewClaimParams {
+  p_claim_id: string;
+  p_decision: AdminClaimDecision;
+  p_verify?: boolean;
+  p_reason?: string | null;
+}
+
+export interface AdminSetVerifiedParams {
+  p_profile_id: string;
+  p_verified: boolean;
+  p_reason?: string | null;
+}
+
+export interface AdminListActionsParams {
+  p_page_size?: number;
+  p_page_offset?: number;
+}
+
+export interface AdminListActionsResult {
+  id: string;
+  action: string;
+  target_type: string;
+  target_id: string | null;
+  note: string | null;
+  created_at: string;
+  admin_username: string;
+}
+
 
