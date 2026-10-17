@@ -44,3 +44,9 @@ These rules must be followed across all tasks and development workflows in this 
 8. **Component Quality & Robust State Handling**
    - Build small, single-responsibility, reusable components.
    - Every screen and feed must explicitly handle and display loading, empty, and error states.
+
+9. **PostGIS and pg_trgm Schema Qualification**
+   - PostGIS and pg_trgm live in the schema public. In functions with an empty search_path, always schema-qualify PostGIS and pg_trgm types, functions and casts, for example `::public.geometry` and `public.ST_Y`.
+
+10. **SQL Syntax Constructs vs Schema Qualification**
+    - Never schema-qualify SQL constructs such as coalesce, nullif, greatest, least. Always schema-qualify tables and extension objects (public.ST_Y, ::public.geometry) in functions with an empty search_path.

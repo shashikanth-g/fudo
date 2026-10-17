@@ -14,6 +14,7 @@ import { Button, ScreenContainer } from '@/components';
 import { strings } from '@/config';
 import { useIsAdmin } from '@/features/admin';
 import { useProfile, useSession } from '@/features/auth';
+import { useMyOwnedPlaces } from '@/features/owner';
 import { useTheme } from '@/theme';
 
 export function ProfileScreen() {
@@ -21,11 +22,13 @@ export function ProfileScreen() {
   const { logOut } = useSession();
   const { data: profile, isLoading, isError, refetch } = useProfile();
   const { isAdmin, refetch: refetchIsAdmin } = useIsAdmin();
+  const { data: ownedPlaces = [], refetch: refetchOwnedPlaces } = useMyOwnedPlaces();
   const { colors, spacing, radius, typography } = useTheme();
 
   React.useEffect(() => {
     refetchIsAdmin();
-  }, [refetchIsAdmin]);
+    refetchOwnedPlaces();
+  }, [refetchIsAdmin, refetchOwnedPlaces]);
 
   const handleLogOut = () => {
     const title = strings.profile.logOutDialog.title;
@@ -442,6 +445,99 @@ export function ProfileScreen() {
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
         </TouchableOpacity>
+
+        {ownedPlaces.length > 0 && (
+          <>
+            <View style={[styles.menuDivider, { backgroundColor: colors.border }]} />
+
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={() => router.push('/owner' as Href)}
+              accessibilityRole="button"
+              accessibilityLabel={strings.profile.ownerTools}
+              style={[styles.menuRow, { paddingVertical: spacing.md, paddingHorizontal: spacing.md }]}
+            >
+              <View style={styles.menuLeft}>
+                <Ionicons
+                  name="briefcase-outline"
+                  size={20}
+                  color={colors.primary}
+                  style={{ marginRight: spacing.sm }}
+                />
+                <Text
+                  style={[
+                    styles.menuTitle,
+                    {
+                      color: colors.text,
+                      fontFamily: typography.fontFamily.medium,
+                      fontSize: typography.sizes.base,
+                    },
+                  ]}
+                >
+                  {strings.profile.ownerTools}
+                </Text>
+
+                {/* Unreplied Reviews Badge or Owner Badge */}
+                {ownedPlaces.reduce((sum, p) => sum + (p.unreplied_reviews || 0), 0) > 0 ? (
+                  <View
+                    style={[
+                      styles.adminBadge,
+                      {
+                        backgroundColor: colors.primary,
+                        borderColor: colors.primary,
+                        borderRadius: radius.full,
+                        paddingHorizontal: spacing.xs + 3,
+                        paddingVertical: 1,
+                        marginLeft: spacing.xs,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.adminBadgeText,
+                        {
+                          color: '#FFFFFF',
+                          fontFamily: typography.fontFamily.bold,
+                          fontSize: 10,
+                        },
+                      ]}
+                    >
+                      {ownedPlaces.reduce((sum, p) => sum + (p.unreplied_reviews || 0), 0)}
+                    </Text>
+                  </View>
+                ) : (
+                  <View
+                    style={[
+                      styles.adminBadge,
+                      {
+                        backgroundColor: colors.surfaceSubtle,
+                        borderColor: colors.border,
+                        borderRadius: radius.full,
+                        paddingHorizontal: spacing.xs + 3,
+                        paddingVertical: 1,
+                        marginLeft: spacing.xs,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.adminBadgeText,
+                        {
+                          color: colors.primary,
+                          fontFamily: typography.fontFamily.semiBold,
+                          fontSize: 10,
+                        },
+                      ]}
+                    >
+                      {strings.owner.badge.toUpperCase()}
+                    </Text>
+                  </View>
+                )}
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+            </TouchableOpacity>
+          </>
+        )}
 
         {isAdmin && (
           <>

@@ -24,8 +24,27 @@ import { findSimilarPlaces } from '@/features/places/api';
 export function mapAdminErrorMessage(err: unknown): string {
   if (!err) return strings.admin.errors.generic;
 
-  const msg = err instanceof Error ? err.message : String(err);
-  const lower = msg.toLowerCase();
+  const rawMessage =
+    err instanceof Error
+      ? err.message
+      : typeof err === 'object' && err !== null && 'message' in err
+      ? String((err as { message: unknown }).message)
+      : String(err);
+
+  const rawCode =
+    typeof err === 'object' && err !== null && 'code' in err
+      ? String((err as { code: unknown }).code)
+      : undefined;
+
+  if (__DEV__) {
+    console.warn(
+      `[Admin API Error]${rawCode ? ` (code: ${rawCode})` : ''}:`,
+      rawMessage,
+      err
+    );
+  }
+
+  const lower = rawMessage.toLowerCase();
 
   if (lower.includes('42501') || lower.includes('not authorized')) {
     return strings.admin.errors.notAuthorized;

@@ -79,6 +79,7 @@ function RootNavigation({ fontsLoaded }: { fontsLoaded: boolean }) {
         <Stack.Screen name="add-place/index" options={{ headerShown: false }} />
         <Stack.Screen name="my-places" options={{ headerShown: false }} />
         <Stack.Screen name="admin" options={{ headerShown: false }} />
+        <Stack.Screen name="owner" options={{ headerShown: false }} />
       </Stack>
     </>
   );

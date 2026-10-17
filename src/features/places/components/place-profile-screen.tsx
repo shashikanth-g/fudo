@@ -427,6 +427,47 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
           >
             <Ionicons name="arrow-back" size={22} color={colors.text} />
           </TouchableOpacity>
+
+          {/* Floating Edit Place Button for Place Owner */}
+          {place.is_mine ? (
+            <TouchableOpacity
+              onPress={() => router.push(`/owner/manage/${place.id}` as never)}
+              accessibilityRole="button"
+              accessibilityLabel={strings.place.editPlace}
+              activeOpacity={0.8}
+              style={[
+                styles.floatingBackButton,
+                {
+                  top: Math.max(insets.top, 16) + spacing.xs,
+                  right: spacing.md,
+                  left: undefined,
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  borderRadius: radius.full,
+                  shadowColor: colors.text,
+                  flexDirection: 'row',
+                  paddingHorizontal: spacing.md,
+                  width: 'auto',
+                },
+              ]}
+            >
+              <Ionicons
+                name="create-outline"
+                size={18}
+                color={colors.primary}
+                style={{ marginRight: 4 }}
+              />
+              <Text
+                style={{
+                  color: colors.primary,
+                  fontFamily: typography.fontFamily.semiBold,
+                  fontSize: typography.sizes.xs,
+                }}
+              >
+                {strings.place.editPlace}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
 
         {/* Offline Notice Banner */}
@@ -722,6 +763,43 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
               </Text>
             </TouchableOpacity>
           </View>
+
+          {/* Edit Place Action Button for Place Owner */}
+          {place.is_mine ? (
+            <TouchableOpacity
+              onPress={() => router.push(`/owner/manage/${place.id}` as never)}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel={strings.place.editPlace}
+              style={{
+                backgroundColor: colors.surface,
+                borderColor: colors.primary,
+                borderWidth: 1.5,
+                borderRadius: radius.md,
+                paddingVertical: spacing.md,
+                marginBottom: spacing.lg,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Ionicons
+                name="create-outline"
+                size={18}
+                color={colors.primary}
+                style={{ marginRight: spacing.xs }}
+              />
+              <Text
+                style={{
+                  color: colors.primary,
+                  fontFamily: typography.fontFamily.bold,
+                  fontSize: typography.sizes.base,
+                }}
+              >
+                {strings.place.editPlace}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
 
           {/* Claim Place Banner for Food Place Owners */}
           {canClaimPlace && (

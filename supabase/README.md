@@ -25,6 +25,9 @@ Execute the SQL files in `supabase/migrations/` in the following numerical order
 | **11** | [`011_review_media_storage.sql`](./migrations/011_review_media_storage.sql)       | Review media storage: creates public `review-media` bucket (2 MB limit, JPEG/PNG/WebP), user-folder RLS policies on `storage.objects`, and `validate_review_media()` trigger preventing unauthorized URLs. |
 | **12** | [`012_add_and_claim_place.sql`](./migrations/012_add_and_claim_place.sql)         | Place submission, duplicate detection, ownership claiming & admin helpers: public `place-media` storage bucket + user folder RLS, cover validation trigger on `places`, 5/day submission rate limit trigger, `find_similar_places()` duplicate detection RPC, `submit_place()` RPC, `claim_place()` RPC with constraints on `place_claims`, and admin helpers (`approve_place`, `reject_place`, `approve_claim`, `reject_claim`). |
 | **13** | [`013_admin_backend.sql`](./migrations/013_admin_backend.sql)                     | Admin backend: `admin_actions` audit log table (RLS enabled, direct access revoked), `admin_overview()`, `admin_list_pending_places()`, `admin_list_claims()`, `admin_list_places()`, `admin_list_owners()`, `admin_review_place()`, `admin_review_claim()`, `admin_set_verified()`, and `admin_list_actions()`. All functions are security definer, search_path = '', requiring `public.is_admin()`. |
+| **14** | [`014_owner_tools.sql`](./migrations/014_owner_tools.sql)                         | Owner tools & place management: `validate_place_edit()` trigger on `places` (2-80 char name, 300 char desc, 200 char address, allowed place_type), `limit_place_dishes()` trigger (50 dishes max), `owner_save_dish()` RPC, `owner_remove_dish()` RPC, `owner_reply_to_review()` RPC, `owner_delete_reply()` RPC, and `get_my_owned_places()` dashboard RPC with `unreplied_reviews` counter. |
+| **15** | [`015_fix_admin_pending_places.sql`](./migrations/015_fix_admin_pending_places.sql) | PostGIS schema qualification fix: recreates `admin_list_pending_places()` with `::public.geometry` casts so that type resolution succeeds under `set search_path = ''`. |
+| **16** | [`016_fix_admin_coalesce.sql`](./migrations/016_fix_admin_coalesce.sql)             | SQL syntax constructs fix: removes invalid schema qualification from `coalesce()`, `nullif()`, `greatest()`, `least()`, `btrim()`, and `char_length()` in `validate_place_edit()` and `limit_place_dishes()`, and redeploys verified admin review functions (`admin_review_place`, `admin_review_claim`, `admin_set_verified`). |
 
 ---
 
@@ -472,6 +475,79 @@ Directly manages verification badges for user or business profiles.
 #### 10. `admin_list_actions(p_page_size int default 20, p_page_offset int default 0)`
 Chronological audit log of all administrative actions, ordered newest first (`created_at desc`).
 - **Output**: Action ID, action name, target type and ID, admin note, timestamp, and executing admin's `admin_username`.
+
+---
+
+## 🍽️ Owner Tools & Place Management (`014_owner_tools.sql`)
+
+Migration `014` equips verified business owners with tools to curate their menu dishes, manage profile edits with validation guards, reply to customer reviews, and monitor unreplied feedback on their dashboard.
+
+### Validation & Limits Triggers
+
+1. **`validate_place_edit_trigger` on `public.places` (`BEFORE UPDATE`)**:
+   - Always normalizes `new.name` using `btrim(new.name)`.
+   - Bypasses check for Supabase Dashboard, SQL Editor, `service_role`, or system admins.
+   - Enforces 2-80 characters for name.
+   - Enforces at most 300 characters for `description` and 200 characters for `address`.
+   - Validates that `place_type` belongs to the allowed catalog list (`'street_food'`, `'restaurant'`, `'cafe'`, `'resto_bar'`, `'bakery_desserts'`, `'beverages'`, `'fast_food'`).
+
+2. **`limit_place_dishes_trigger` on `public.place_dishes` (`BEFORE INSERT`)**:
+   - Limits each food place to at most 50 linked dishes.
+   - Bypasses check for admins and dashboard operations.
+   - Raises exception `'Dish limit reached (50)'` when limit is exceeded.
+
+### Owner RPC Functions
+
+1. **`owner_save_dish(p_place_id uuid, p_dish_name text, p_price_tier smallint default null, p_is_popular boolean default true) returns uuid`**:
+   - Normalizes and validates dish name (2-60 characters).
+   - Inserts into `public.dishes` on conflict by `lower(name)` do nothing, resolving existing or newly created dish ID.
+   - Upserts into `public.place_dishes` junction with price tier and popularity.
+   - Existing RLS policies enforce that only the place owner or an admin can manage the menu.
+   - Returns the resolved dish UUID.
+
+2. **`owner_remove_dish(p_place_id uuid, p_dish_id uuid) returns void`**:
+   - Deletes the dish link from `public.place_dishes`.
+   - Protected by existing RLS policies (`place_dishes_delete_owner_or_admin`).
+
+3. **`owner_reply_to_review(p_review_id uuid, p_body text) returns void`**:
+   - Validates reply body (1-500 characters after trim).
+   - Verifies the target review exists and the caller is the owner of the review's place (`places.owner_id = auth.uid()`), otherwise raises `'Only the place owner can reply'`.
+   - Upserts into `public.review_replies` on conflict `(review_id)` updating `body` and `updated_at = now()`.
+
+4. **`owner_delete_reply(p_review_id uuid) returns void`**:
+   - Deletes the official reply from `public.review_replies`.
+   - Protected by RLS (`review_replies_delete_owner`).
+
+5. **`get_my_owned_places() returns table (...)`**:
+   - Returns all places where `owner_id = auth.uid()`, ordered newest first.
+   - Computes `unreplied_reviews` (count of customer reviews for that place without an official owner reply).
+   - Returns: `id`, `name`, `place_type`, `status`, `cover_url`, `rating_avg`, `rating_count`, `unreplied_reviews`.
+
+---
+
+## 🧭 PostGIS & pg_trgm Empty search_path Rule (`015_fix_admin_pending_places.sql`)
+
+Migration `015` fixes an issue where calling `public.admin_list_pending_places()` failed with `ERROR 42704: type "geometry" does not exist` when `set search_path = ''` is used for security definer hardening.
+
+### Core Rule
+> **Rule**: PostGIS and pg_trgm live in the schema public. In functions with an empty search_path, always schema-qualify PostGIS and pg_trgm types, functions and casts, for example `::public.geometry` and `public.ST_Y`.
+
+- In PostgreSQL, type casts like `::geometry` or `::geography` look up types according to the active `search_path`. When `search_path = ''`, unqualified types cannot be resolved.
+- Replaced unqualified `p.location::geometry` with `p.location::public.geometry` in `admin_list_pending_places()`.
+
+---
+
+## ⚙️ SQL Syntax Constructs vs. Schema Objects Rule (`016_fix_admin_coalesce.sql`)
+
+Migration `016` fixes an issue where operations triggering updates to `public.places` (such as `public.admin_review_place()`) failed with `ERROR 42883: function pg_catalog.coalesce(text, unknown) does not exist`.
+
+### Core Rule
+> **Rule**: Never schema-qualify SQL constructs such as coalesce, nullif, greatest, least. Always schema-qualify tables and extension objects (public.ST_Y, ::public.geometry) in functions with an empty search_path.
+
+- In SQL and PostgreSQL, constructs like `coalesce`, `nullif`, `greatest`, `least`, `case`, `exists`, and `in` are language syntax constructs built directly into the parser/grammar, not catalog functions in `pg_catalog`. Qualifying them (e.g. `pg_catalog.coalesce(...)`) causes PostgreSQL to search for a non-existent catalog function and throw error 42883.
+- Standard built-in SQL functions like `now()`, `btrim()`, `char_length()`, `lower()`, and `count()` also do not need schema qualification.
+- Extension types and functions (such as PostGIS `public.ST_Y`, `::public.geometry` and pg_trgm `public.similarity`) and user tables (`public.places`, `public.admin_actions`) must always be schema-qualified with `public.` when functions run under `set search_path = ''`.
+
 
 ---
 

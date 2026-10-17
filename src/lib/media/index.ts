@@ -244,3 +244,22 @@ export async function deleteReviewImages(urls: string[]): Promise<void> {
     // Best-effort: ignore deletion errors
   }
 }
+
+/**
+ * Removes a place cover image from Supabase storage (best-effort; failures ignored).
+ */
+export async function deletePlaceCover(url: string | null | undefined): Promise<void> {
+  if (!url) return;
+
+  try {
+    const path = deriveStoragePathFromUrl(url);
+    if (path) {
+      await supabase.storage
+        .from(PLACE_MEDIA_CONFIG.bucketName)
+        .remove([path]);
+    }
+  } catch {
+    // Best-effort: ignore deletion errors
+  }
+}
+

@@ -498,4 +498,41 @@ export interface AdminListActionsResult {
   admin_username: string;
 }
 
+/**
+ * 014_owner_tools.sql RPC Types
+ */
+
+export interface OwnerSaveDishParams {
+  p_place_id: string;
+  p_dish_name: string;
+  p_price_tier?: PriceTier | null;
+  p_is_popular?: boolean;
+}
+
+export interface OwnerRemoveDishParams {
+  p_place_id: string;
+  p_dish_id: string;
+}
+
+export interface OwnerReplyToReviewParams {
+  p_review_id: string;
+  p_body: string;
+}
+
+export interface OwnerDeleteReplyParams {
+  p_review_id: string;
+}
+
+export interface GetMyOwnedPlacesResult {
+  id: string;
+  name: string;
+  place_type: PlaceType;
+  status: PlaceStatus;
+  cover_url: string | null;
+  rating_avg: number;
+  rating_count: number;
+  unreplied_reviews: number;
+}
+
+
 
