@@ -16,6 +16,7 @@ import { Href, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, SegmentedControl } from '@/components';
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_DELTA, strings } from '@/config';
+import { useProfile } from '@/features/auth';
 import { checkBackend, HealthStatus } from '@/lib/health';
 import { useTheme } from '@/theme';
 import {
@@ -41,6 +42,8 @@ export function MapScreenContent() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors, isDark, radius, spacing, typography } = useTheme();
+  const { data: profile } = useProfile();
+  const isOwner = profile?.account_type === 'owner';
 
   const [viewMode, setViewMode] = useState<ViewMode>('map');
   const [health, setHealth] = useState<HealthStatus | null>(null);
@@ -709,39 +712,41 @@ export function MapScreenContent() {
             </View>
           )}
 
-          {/* Floating "Add a place" Button */}
-          <TouchableOpacity
-            activeOpacity={0.85}
-            onPress={() => router.push('/add-place' as Href)}
-            accessibilityRole="button"
-            accessibilityLabel={strings.addPlace.title}
-            style={[
-              styles.floatingAddPlaceButton,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                borderRadius: radius.full,
-                bottom: selectedPlace ? 192 : 88,
-                paddingVertical: spacing.xs + 2,
-                paddingHorizontal: spacing.sm + 2,
-                elevation: 4,
-              },
-            ]}
-          >
-            <Ionicons name="add" size={16} color={colors.primary} style={{ marginRight: 4 }} />
-            <Text
+          {/* Floating "Add a place" Button (Owners only) */}
+          {isOwner && (
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => router.push('/add-place' as Href)}
+              accessibilityRole="button"
+              accessibilityLabel={strings.addPlace.title}
               style={[
-                styles.floatingAddPlaceText,
+                styles.floatingAddPlaceButton,
                 {
-                  color: colors.text,
-                  fontFamily: typography.fontFamily.semiBold,
-                  fontSize: typography.sizes.xs,
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  borderRadius: radius.full,
+                  bottom: selectedPlace ? 192 : 88,
+                  paddingVertical: spacing.xs + 2,
+                  paddingHorizontal: spacing.sm + 2,
+                  elevation: 4,
                 },
               ]}
             >
-              {strings.addPlace.title}
-            </Text>
-          </TouchableOpacity>
+              <Ionicons name="add" size={16} color={colors.primary} style={{ marginRight: 4 }} />
+              <Text
+                style={[
+                  styles.floatingAddPlaceText,
+                  {
+                    color: colors.text,
+                    fontFamily: typography.fontFamily.semiBold,
+                    fontSize: typography.sizes.xs,
+                  },
+                ]}
+              >
+                {strings.addPlace.title}
+              </Text>
+            </TouchableOpacity>
+          )}
 
           {/* Floating "My Location" Button */}
           <TouchableOpacity
@@ -881,13 +886,34 @@ export function MapScreenContent() {
                       style={{ flex: 1 }}
                     />
                   </View>
-                  <Button
-                    title={strings.addPlace.title}
-                    onPress={() => router.push('/add-place' as Href)}
-                    variant="outline"
-                    leftIcon={<Ionicons name="add" size={14} color={colors.primary} />}
-                    style={{ marginTop: spacing.xs }}
-                  />
+                  {isOwner ? (
+                    <Button
+                      title={strings.addPlace.title}
+                      onPress={() => router.push('/add-place' as Href)}
+                      variant="outline"
+                      leftIcon={<Ionicons name="add" size={14} color={colors.primary} />}
+                      style={{ marginTop: spacing.xs }}
+                    />
+                  ) : (
+                    <TouchableOpacity
+                      activeOpacity={0.7}
+                      onPress={() => router.push('/suggest-place' as Href)}
+                      accessibilityRole="button"
+                      accessibilityLabel={strings.suggestions.mapNoResultsButton}
+                      style={{ marginTop: spacing.xs, alignItems: 'center', padding: spacing.xs }}
+                    >
+                      <Text
+                        style={{
+                          color: colors.primary,
+                          fontFamily: typography.fontFamily.medium,
+                          fontSize: typography.sizes.xs,
+                          textDecorationLine: 'underline',
+                        }}
+                      >
+                        {strings.suggestions.mapNoResultsButton}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
                 </>
               ) : (
                 <>
@@ -905,12 +931,33 @@ export function MapScreenContent() {
                     {strings.map.emptyTitle}
                   </Text>
                   <View style={{ marginTop: spacing.sm }}>
-                    <Button
-                      title={strings.addPlace.title}
-                      onPress={() => router.push('/add-place' as Href)}
-                      variant="outline"
-                      leftIcon={<Ionicons name="add" size={14} color={colors.primary} />}
-                    />
+                    {isOwner ? (
+                      <Button
+                        title={strings.addPlace.title}
+                        onPress={() => router.push('/add-place' as Href)}
+                        variant="outline"
+                        leftIcon={<Ionicons name="add" size={14} color={colors.primary} />}
+                      />
+                    ) : (
+                      <TouchableOpacity
+                        activeOpacity={0.7}
+                        onPress={() => router.push('/suggest-place' as Href)}
+                        accessibilityRole="button"
+                        accessibilityLabel={strings.suggestions.mapNoResultsButton}
+                        style={{ alignItems: 'center', padding: spacing.xs }}
+                      >
+                        <Text
+                          style={{
+                            color: colors.primary,
+                            fontFamily: typography.fontFamily.medium,
+                            fontSize: typography.sizes.xs,
+                            textDecorationLine: 'underline',
+                          }}
+                        >
+                          {strings.suggestions.mapNoResultsButton}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
                   </View>
                 </>
               )}
@@ -1048,13 +1095,34 @@ export function MapScreenContent() {
                       variant={searchWiderArea ? 'primary' : 'outline'}
                       style={{ minWidth: 220 }}
                     />
-                    <Button
-                      title={strings.addPlace.title}
-                      onPress={() => router.push('/add-place' as Href)}
-                      variant="outline"
-                      leftIcon={<Ionicons name="add" size={16} color={colors.primary} />}
-                      style={{ marginTop: spacing.xs, minWidth: 220 }}
-                    />
+                    {isOwner ? (
+                      <Button
+                        title={strings.addPlace.title}
+                        onPress={() => router.push('/add-place' as Href)}
+                        variant="outline"
+                        leftIcon={<Ionicons name="add" size={16} color={colors.primary} />}
+                        style={{ marginTop: spacing.xs, minWidth: 220 }}
+                      />
+                    ) : (
+                      <TouchableOpacity
+                        activeOpacity={0.7}
+                        onPress={() => router.push('/suggest-place' as Href)}
+                        accessibilityRole="button"
+                        accessibilityLabel={strings.suggestions.mapNoResultsButton}
+                        style={{ marginTop: spacing.sm, alignItems: 'center', padding: spacing.xs }}
+                      >
+                        <Text
+                          style={{
+                            color: colors.primary,
+                            fontFamily: typography.fontFamily.medium,
+                            fontSize: typography.sizes.sm,
+                            textDecorationLine: 'underline',
+                          }}
+                        >
+                          {strings.suggestions.mapNoResultsButton}
+                        </Text>
+                      </TouchableOpacity>
+                    )}
                   </View>
                 </View>
               ) : (
@@ -1098,13 +1166,34 @@ export function MapScreenContent() {
                     onPress={handleExploreBengaluru}
                     variant="primary"
                   />
-                  <Button
-                    title={strings.addPlace.title}
-                    onPress={() => router.push('/add-place' as Href)}
-                    variant="outline"
-                    leftIcon={<Ionicons name="add" size={16} color={colors.primary} />}
-                    style={{ marginTop: spacing.sm }}
-                  />
+                  {isOwner ? (
+                    <Button
+                      title={strings.addPlace.title}
+                      onPress={() => router.push('/add-place' as Href)}
+                      variant="outline"
+                      leftIcon={<Ionicons name="add" size={16} color={colors.primary} />}
+                      style={{ marginTop: spacing.sm }}
+                    />
+                  ) : (
+                    <TouchableOpacity
+                      activeOpacity={0.7}
+                      onPress={() => router.push('/suggest-place' as Href)}
+                      accessibilityRole="button"
+                      accessibilityLabel={strings.suggestions.mapNoResultsButton}
+                      style={{ marginTop: spacing.md, alignItems: 'center', padding: spacing.xs }}
+                    >
+                      <Text
+                        style={{
+                          color: colors.primary,
+                          fontFamily: typography.fontFamily.medium,
+                          fontSize: typography.sizes.sm,
+                          textDecorationLine: 'underline',
+                        }}
+                      >
+                        {strings.suggestions.mapNoResultsButton}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
               )
             }

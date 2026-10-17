@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Image } from 'expo-image';
+import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusChip } from '@/components';
 import { PLACE_TYPE_LABELS, strings } from '@/config';
@@ -13,10 +14,18 @@ export interface OwnerPlaceCardProps {
 }
 
 export function OwnerPlaceCard({ place, onPress }: OwnerPlaceCardProps) {
+  const router = useRouter();
   const { colors, radius, spacing, typography } = useTheme();
 
   const typeLabel = PLACE_TYPE_LABELS[place.place_type] || place.place_type;
   const hasReviewsToReply = place.unreplied_reviews > 0;
+  const hasTimings = Boolean(
+    place.timings &&
+      place.timings.days &&
+      place.timings.days.length > 0 &&
+      place.timings.open &&
+      place.timings.close
+  );
   const replyBadgeText = hasReviewsToReply
     ? place.unreplied_reviews === 1
       ? strings.owner.myPlaces.newReviewsToReply.replace('{count}', String(place.unreplied_reviews))
@@ -183,6 +192,60 @@ export function OwnerPlaceCard({ place, onPress }: OwnerPlaceCardProps) {
           <Ionicons name="chevron-forward" size={14} color={colors.primary} />
         </View>
       </View>
+
+      {!hasTimings && (
+        <View
+          style={{
+            backgroundColor: colors.primaryMuted,
+            borderColor: colors.primary,
+            borderWidth: 1,
+            borderRadius: radius.md,
+            padding: spacing.sm,
+            marginTop: spacing.sm,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+          }}
+        >
+          <Text
+            numberOfLines={2}
+            style={{
+              color: colors.text,
+              fontFamily: typography.fontFamily.medium,
+              fontSize: typography.sizes.xs,
+              flex: 1,
+              marginRight: spacing.sm,
+            }}
+          >
+            {strings.owner.myPlaces.missingHoursBanner}
+          </Text>
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={(e) => {
+              e.stopPropagation();
+              router.push(`/owner/manage/${place.id}?tab=hours` as never);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={strings.owner.myPlaces.addHoursButton}
+            style={{
+              backgroundColor: colors.primary,
+              borderRadius: radius.sm,
+              paddingHorizontal: spacing.sm,
+              paddingVertical: spacing.xs - 2,
+            }}
+          >
+            <Text
+              style={{
+                color: colors.surface,
+                fontFamily: typography.fontFamily.semiBold,
+                fontSize: typography.sizes.xs,
+              }}
+            >
+              {strings.owner.myPlaces.addHoursButton}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
     </TouchableOpacity>
   );
 }

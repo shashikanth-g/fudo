@@ -11,3 +11,5 @@ export * from './admin-claims-screen';
 export * from './admin-places-screen';
 export * from './admin-owners-screen';
 export * from './admin-activity-screen';
+export * from './admin-suggestions-screen';
+

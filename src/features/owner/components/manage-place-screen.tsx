@@ -56,16 +56,24 @@ import { ReplySheet } from './reply-sheet';
 
 export interface ManagePlaceScreenProps {
   placeId: string;
+  initialTab?: ManagePlaceTab;
 }
 
 export const ManagePlaceScreen = memo(function ManagePlaceScreen({
   placeId,
+  initialTab = 'details',
 }: ManagePlaceScreenProps) {
   const router = useRouter();
   const { colors, radius, spacing, typography } = useTheme();
   const { user } = useSession();
 
-  const [activeTab, setActiveTab] = useState<ManagePlaceTab>('details');
+  const [activeTab, setActiveTab] = useState<ManagePlaceTab>(initialTab);
+
+  useEffect(() => {
+    if (initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab]);
 
   // Place Details Query
   const {
@@ -75,6 +83,14 @@ export const ManagePlaceScreen = memo(function ManagePlaceScreen({
     refetch: refetchPlace,
     isRefetching: isPlaceRefetching,
   } = usePlaceDetails(placeId);
+
+  const hasTimings = Boolean(
+    place?.timings &&
+      place.timings.days &&
+      place.timings.days.length > 0 &&
+      place.timings.open &&
+      place.timings.close
+  );
 
   // Dishes Query
   const {
@@ -517,6 +533,55 @@ export const ManagePlaceScreen = memo(function ManagePlaceScreen({
           />
         }
       >
+        {!hasTimings && activeTab !== 'hours' && (
+          <View
+            style={{
+              backgroundColor: colors.primaryMuted,
+              borderColor: colors.primary,
+              borderWidth: 1,
+              borderRadius: radius.md,
+              padding: spacing.md,
+              marginBottom: spacing.md,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
+            <View style={{ flex: 1, marginRight: spacing.sm }}>
+              <Text
+                style={{
+                  color: colors.text,
+                  fontFamily: typography.fontFamily.medium,
+                  fontSize: typography.sizes.sm,
+                }}
+              >
+                {strings.owner.manage.hours.missingHoursBanner}
+              </Text>
+            </View>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => setActiveTab('hours')}
+              accessibilityRole="button"
+              accessibilityLabel={strings.owner.myPlaces.addHoursButton}
+              style={{
+                backgroundColor: colors.primary,
+                borderRadius: radius.sm,
+                paddingHorizontal: spacing.md,
+                paddingVertical: spacing.xs,
+              }}
+            >
+              <Text
+                style={{
+                  color: colors.surface,
+                  fontFamily: typography.fontFamily.semiBold,
+                  fontSize: typography.sizes.xs,
+                }}
+              >
+                {strings.owner.myPlaces.addHoursButton}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
         {/* ================= DETAILS TAB ================= */}
         {activeTab === 'details' && (
           <View style={styles.tabContent}>

@@ -6,6 +6,7 @@ import {
   OwnerRemoveDishParams,
   OwnerReplyToReviewParams,
   OwnerSaveDishParams,
+  PlaceTimings,
   UpdateMyPlaceParams,
 } from '../types';
 
@@ -41,7 +42,7 @@ function mapErrorMessage(rawMessage: string, fallback: string): string {
 }
 
 /**
- * Fetches all places owned by the authenticated user along with unreplied review counts.
+ * Fetches all places owned by the authenticated user along with unreplied review counts and timings.
  */
 export async function getMyOwnedPlaces(): Promise<GetMyOwnedPlacesResult[]> {
   try {
@@ -51,7 +52,32 @@ export async function getMyOwnedPlaces(): Promise<GetMyOwnedPlacesResult[]> {
       throw new Error(mapErrorMessage(error.message, strings.owner.manage.errors.generic));
     }
 
-    return (data as GetMyOwnedPlacesResult[]) ?? [];
+    const items = (data as GetMyOwnedPlacesResult[]) ?? [];
+    if (items.length === 0) return [];
+
+    // Best-effort fetch timings for owned places so we can remind owners of missing hours
+    try {
+      const ids = items.map((p) => p.id);
+      const { data: placesData } = await supabase
+        .from('places')
+        .select('id, timings')
+        .in('id', ids);
+
+      if (placesData && placesData.length > 0) {
+        const timingsMap = new Map<string, PlaceTimings | null>();
+        for (const p of placesData) {
+          timingsMap.set(p.id, (p.timings as unknown as PlaceTimings) || null);
+        }
+        return items.map((item) => ({
+          ...item,
+          timings: timingsMap.get(item.id) ?? item.timings ?? null,
+        }));
+      }
+    } catch {
+      // Return items without enriched timings if query fails
+    }
+
+    return items;
   } catch (err: unknown) {
     if (err instanceof Error) throw err;
     throw new Error(strings.owner.manage.errors.generic);

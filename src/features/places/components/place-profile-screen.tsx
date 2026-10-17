@@ -946,7 +946,7 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
             ]}
           >
             <SectionHeader title={strings.place.hoursTitle} />
-            <View style={styles.hoursRow}>
+            <View style={[styles.hoursRow, { alignItems: 'center' }]}>
               <Ionicons
                 name="time-outline"
                 size={16}
@@ -967,6 +967,43 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
               >
                 {formattedHours}
               </Text>
+
+              {Boolean(
+                (!place.timings ||
+                  !place.timings.days ||
+                  place.timings.days.length === 0 ||
+                  !place.timings.open ||
+                  !place.timings.close) &&
+                  place.is_mine
+              ) && (
+                <TouchableOpacity
+                  activeOpacity={0.8}
+                  onPress={() => {
+                    router.push(`/owner/manage/${place.id}?tab=hours` as never);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={strings.owner.myPlaces.addHoursButton}
+                  style={{
+                    backgroundColor: colors.primaryMuted,
+                    borderColor: colors.primary,
+                    borderWidth: 1,
+                    borderRadius: radius.sm,
+                    paddingHorizontal: spacing.sm,
+                    paddingVertical: spacing.xs - 2,
+                    marginLeft: spacing.sm,
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: colors.primary,
+                      fontFamily: typography.fontFamily.semiBold,
+                      fontSize: typography.sizes.xs,
+                    }}
+                  >
+                    {strings.owner.myPlaces.addHoursButton}
+                  </Text>
+                </TouchableOpacity>
+              )}
             </View>
           </View>
 

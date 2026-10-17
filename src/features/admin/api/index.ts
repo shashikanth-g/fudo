@@ -11,10 +11,13 @@ import {
   AdminListPendingPlacesResult,
   AdminListPlacesParams,
   AdminListPlacesResult,
+  AdminListSuggestionsParams,
   AdminOverviewResult,
   AdminReviewClaimParams,
   AdminReviewPlaceParams,
+  AdminReviewSuggestionParams,
   AdminSetVerifiedParams,
+  AdminSuggestionItem,
 } from '@/types/database';
 import { findSimilarPlaces } from '@/features/places/api';
 
@@ -312,6 +315,57 @@ export async function getAdminActions(
     }
 
     return (data ?? []) as AdminListActionsResult[];
+  } catch (err: unknown) {
+    if (err instanceof Error) {
+      throw err;
+    }
+    throw new Error(strings.admin.errors.generic);
+  }
+}
+
+/**
+ * Lists place suggestions submitted by users for admin moderation.
+ */
+export async function listAdminSuggestions(
+  params?: AdminListSuggestionsParams
+): Promise<AdminSuggestionItem[]> {
+  try {
+    const { data, error } = await supabase.rpc('admin_list_suggestions', {
+      p_status: params?.p_status ?? 'new',
+      p_page_size: params?.p_page_size ?? 20,
+      p_page_offset: params?.p_page_offset ?? 0,
+    });
+
+    if (error) {
+      throw new Error(mapAdminErrorMessage(error));
+    }
+
+    return (data ?? []) as AdminSuggestionItem[];
+  } catch (err: unknown) {
+    if (err instanceof Error) {
+      throw err;
+    }
+    throw new Error(strings.admin.errors.generic);
+  }
+}
+
+/**
+ * Reviews a place suggestion (marks done, dismissed, or moves back to new).
+ */
+export async function reviewAdminSuggestion(
+  params: AdminReviewSuggestionParams
+): Promise<string> {
+  try {
+    const { data, error } = await supabase.rpc('admin_review_suggestion', {
+      p_id: params.p_id,
+      p_status: params.p_status,
+    });
+
+    if (error) {
+      throw new Error(mapAdminErrorMessage(error));
+    }
+
+    return (data ?? '') as string;
   } catch (err: unknown) {
     if (err instanceof Error) {
       throw err;

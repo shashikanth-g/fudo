@@ -13,7 +13,7 @@ import { Href, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, SegmentedControl, StatusChip } from '@/components';
 import { PLACE_TYPE_LABELS, strings } from '@/config';
-import { useSession } from '@/features/auth';
+import { useProfile, useSession } from '@/features/auth';
 import { useMyClaims } from '@/features/claims';
 import { useTheme } from '@/theme';
 import { MyClaimItem, MyPlaceItem } from '@/types/database';
@@ -38,6 +38,8 @@ export function MyPlacesScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { session } = useSession();
+  const { data: profile } = useProfile();
+  const isOwnerAccount = profile?.account_type === 'owner';
   const { colors, radius, spacing, typography } = useTheme();
 
   const [activeTab, setActiveTab] = useState<TabType>('submitted');
@@ -170,7 +172,7 @@ export function MyPlacesScreen() {
           <StatusChip status={item.status} />
         </View>
 
-        <View style={[styles.cardFooter, { marginTop: spacing.sm }]}>
+        <View style={[styles.cardFooter, { marginTop: spacing.sm, alignItems: 'center' }]}>
           <Text
             style={[
               styles.itemDate,
@@ -184,7 +186,45 @@ export function MyPlacesScreen() {
             {dateStr}
           </Text>
 
-          <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+          {isOwner && item.status === 'approved' ? (
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={(e) => {
+                e.stopPropagation();
+                router.push(`/owner/manage/${item.id}` as Href);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={strings.myPlaces.manageButton}
+              style={{
+                backgroundColor: colors.primaryMuted,
+                borderColor: colors.primary,
+                borderWidth: 1,
+                borderRadius: radius.sm,
+                paddingHorizontal: spacing.sm,
+                paddingVertical: spacing.xs,
+                flexDirection: 'row',
+                alignItems: 'center',
+              }}
+            >
+              <Ionicons
+                name="settings-outline"
+                size={14}
+                color={colors.primary}
+                style={{ marginRight: 4 }}
+              />
+              <Text
+                style={{
+                  color: colors.primary,
+                  fontFamily: typography.fontFamily.semiBold,
+                  fontSize: typography.sizes.xs,
+                }}
+              >
+                {strings.myPlaces.manageButton}
+              </Text>
+            </TouchableOpacity>
+          ) : (
+            <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+          )}
         </View>
       </TouchableOpacity>
     );
@@ -313,15 +353,19 @@ export function MyPlacesScreen() {
           {strings.myPlaces.title}
         </Text>
 
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={() => router.push('/add-place' as Href)}
-          accessibilityRole="button"
-          accessibilityLabel={strings.myPlaces.addPlaceButton}
-          style={styles.addBtn}
-        >
-          <Ionicons name="add" size={26} color={colors.primary} />
-        </TouchableOpacity>
+        {isOwnerAccount ? (
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={() => router.push('/add-place' as Href)}
+            accessibilityRole="button"
+            accessibilityLabel={strings.myPlaces.addPlaceButton}
+            style={styles.addBtn}
+          >
+            <Ionicons name="add" size={26} color={colors.primary} />
+          </TouchableOpacity>
+        ) : (
+          <View style={{ width: 26 }} />
+        )}
       </View>
 
       {/* Segmented Control */}
@@ -430,11 +474,13 @@ export function MyPlacesScreen() {
                 >
                   {strings.myPlaces.emptySubmittedSubtitle}
                 </Text>
-                <Button
-                  title={strings.myPlaces.addPlaceButton}
-                  onPress={() => router.push('/add-place' as Href)}
-                  variant="primary"
-                />
+                {isOwnerAccount && (
+                  <Button
+                    title={strings.myPlaces.addPlaceButton}
+                    onPress={() => router.push('/add-place' as Href)}
+                    variant="primary"
+                  />
+                )}
               </View>
             )
           }

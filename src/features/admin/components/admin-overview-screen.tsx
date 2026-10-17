@@ -13,7 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Button } from '@/components';
 import { strings } from '@/config';
 import { useTheme } from '@/theme';
-import { useAdminOverview } from '../hooks';
+import { useAdminNewSuggestionsCount, useAdminOverview } from '../hooks';
 import { AdminHeader } from './admin-header';
 import { AdminOfflineBanner } from './admin-offline-banner';
 import { StatCard } from './stat-card';
@@ -30,6 +30,8 @@ export function AdminOverviewScreen() {
     isError,
   } = useAdminOverview();
 
+  const { data: newSuggestionsCount } = useAdminNewSuggestionsCount();
+
   const navItems = [
     {
       title: strings.admin.overview.navPendingPlaces,
@@ -42,6 +44,12 @@ export function AdminOverviewScreen() {
       icon: 'shield-outline' as const,
       route: '/admin/claims' as Href,
       badge: stats?.pending_claims,
+    },
+    {
+      title: strings.admin.suggestions.title,
+      icon: 'bulb-outline' as const,
+      route: '/admin/suggestions' as Href,
+      badge: newSuggestionsCount,
     },
     {
       title: strings.admin.overview.navPlaces,

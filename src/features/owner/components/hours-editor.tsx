@@ -16,8 +16,10 @@ import { TimePickerModal } from './time-picker-modal';
 
 export interface HoursEditorProps {
   initialTimings: PlaceTimings | null | undefined;
-  onSave: (timings: PlaceTimings) => Promise<void>;
-  isSaving: boolean;
+  onSave?: (timings: PlaceTimings) => Promise<void> | void;
+  isSaving?: boolean;
+  onChange?: (timings: PlaceTimings) => void;
+  showSaveButton?: boolean;
 }
 
 const ALL_DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] as const;
@@ -133,13 +135,15 @@ function parseInitialTimings(timings: PlaceTimings | null | undefined): {
     days = [...ALL_DAYS];
   }
 
-  return { open, close, days };
+  return { open, close, days: days.length > 0 ? days : [...ALL_DAYS] };
 }
 
 export const HoursEditor = memo(function HoursEditor({
   initialTimings,
   onSave,
-  isSaving,
+  isSaving = false,
+  onChange,
+  showSaveButton = true,
 }: HoursEditorProps) {
   const { colors, radius, spacing, typography } = useTheme();
 
@@ -150,6 +154,17 @@ export const HoursEditor = memo(function HoursEditor({
   const [activeDays, setActiveDays] = useState<DayAbbr[]>(parsed.days);
 
   const [pickerMode, setPickerMode] = useState<'open' | 'close' | null>(null);
+
+  // Notify parent of changes
+  React.useEffect(() => {
+    if (activeDays.length > 0) {
+      onChange?.({
+        open: openTime,
+        close: closeTime,
+        days: activeDays.length === 7 ? ['Everyday'] : activeDays,
+      });
+    }
+  }, [openTime, closeTime, activeDays, onChange]);
 
   // Check if modified compared to initial
   const isDirty = useMemo(() => {
@@ -166,33 +181,33 @@ export const HoursEditor = memo(function HoursEditor({
     [openTime, closeTime, activeDays]
   );
 
+  const isEveryday = activeDays.length === 7;
+  const isWeekdays =
+    activeDays.length === 5 &&
+    ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'].every(d => activeDays.includes(d as DayAbbr));
+  const isWeekends =
+    activeDays.length === 2 &&
+    ['Sat', 'Sun'].every(d => activeDays.includes(d as DayAbbr));
+
   const toggleDay = (day: DayAbbr) => {
     setActiveDays(prev =>
       prev.includes(day) ? prev.filter(d => d !== day) : [...prev, day]
     );
   };
 
-  const handleCopyToAll = () => {
-    Alert.alert(
-      strings.owner.manage.hours.copyToAll,
-      strings.owner.manage.hours.copyToAllConfirm,
-      [
-        { text: strings.common.cancel, style: 'cancel' },
-        {
-          text: strings.common.ok,
-          onPress: () => setActiveDays([...ALL_DAYS]),
-        },
-      ]
-    );
-  };
-
   const handleSave = async () => {
+    if (activeDays.length === 0) {
+      Alert.alert(strings.common.error, 'Please select at least one operating day.');
+      return;
+    }
     const payload: PlaceTimings = {
       open: openTime,
       close: closeTime,
       days: activeDays.length === 7 ? ['Everyday'] : activeDays,
     };
-    await onSave(payload);
+    if (onSave) {
+      await onSave(payload);
+    }
   };
 
   return (
@@ -403,35 +418,78 @@ export const HoursEditor = memo(function HoursEditor({
           >
             {strings.owner.manage.hours.subtitle}
           </Text>
+        </View>
 
-          {activeDays.length < 7 ? (
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={handleCopyToAll}
-              style={[
-                styles.copyButton,
-                {
-                  backgroundColor: colors.surfaceSubtle,
-                  borderRadius: radius.full,
-                  paddingHorizontal: spacing.sm + 2,
-                  paddingVertical: spacing.xs,
-                },
-              ]}
+        {/* Day Shortcuts: Every day, Weekdays, Weekends */}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.sm, marginBottom: spacing.xs }}>
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={() => setActiveDays([...ALL_DAYS])}
+            style={{
+              backgroundColor: isEveryday ? colors.primary : colors.surfaceSubtle,
+              borderColor: isEveryday ? colors.primary : colors.border,
+              borderWidth: 1,
+              borderRadius: radius.full,
+              paddingHorizontal: spacing.md,
+              paddingVertical: spacing.xs,
+            }}
+          >
+            <Text
+              style={{
+                color: isEveryday ? '#FFFFFF' : colors.text,
+                fontFamily: typography.fontFamily.semiBold,
+                fontSize: typography.sizes.xs,
+              }}
             >
-              <Text
-                style={[
-                  styles.copyButtonText,
-                  {
-                    color: colors.primary,
-                    fontFamily: typography.fontFamily.semiBold,
-                    fontSize: typography.sizes.xs,
-                  },
-                ]}
-              >
-                {strings.owner.manage.hours.copyToAll}
-              </Text>
-            </TouchableOpacity>
-          ) : null}
+              {strings.owner.manage.hours.everydayShortcut}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={() => setActiveDays(['Mon', 'Tue', 'Wed', 'Thu', 'Fri'])}
+            style={{
+              backgroundColor: isWeekdays ? colors.primary : colors.surfaceSubtle,
+              borderColor: isWeekdays ? colors.primary : colors.border,
+              borderWidth: 1,
+              borderRadius: radius.full,
+              paddingHorizontal: spacing.md,
+              paddingVertical: spacing.xs,
+            }}
+          >
+            <Text
+              style={{
+                color: isWeekdays ? '#FFFFFF' : colors.text,
+                fontFamily: typography.fontFamily.semiBold,
+                fontSize: typography.sizes.xs,
+              }}
+            >
+              {strings.owner.manage.hours.weekdaysShortcut}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={() => setActiveDays(['Sat', 'Sun'])}
+            style={{
+              backgroundColor: isWeekends ? colors.primary : colors.surfaceSubtle,
+              borderColor: isWeekends ? colors.primary : colors.border,
+              borderWidth: 1,
+              borderRadius: radius.full,
+              paddingHorizontal: spacing.md,
+              paddingVertical: spacing.xs,
+            }}
+          >
+            <Text
+              style={{
+                color: isWeekends ? '#FFFFFF' : colors.text,
+                fontFamily: typography.fontFamily.semiBold,
+                fontSize: typography.sizes.xs,
+              }}
+            >
+              {strings.owner.manage.hours.weekendsShortcut}
+            </Text>
+          </TouchableOpacity>
         </View>
 
         {/* List of 7 Days */}
@@ -511,39 +569,44 @@ export const HoursEditor = memo(function HoursEditor({
       </View>
 
       {/* Save Button */}
-      <View style={{ marginTop: spacing.xl, marginBottom: spacing.xxl }}>
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={handleSave}
-          disabled={!isDirty || isSaving}
-          style={[
-            styles.saveButton,
-            {
-              backgroundColor: isDirty && !isSaving ? colors.primary : colors.surfaceSubtle,
-              borderRadius: radius.md,
-              paddingVertical: spacing.md,
-              opacity: isDirty && !isSaving ? 1 : 0.6,
-            },
-          ]}
-        >
-          {isSaving ? (
-            <ActivityIndicator size="small" color="#FFFFFF" />
-          ) : (
-            <Text
-              style={[
-                styles.saveButtonText,
-                {
-                  color: isDirty ? '#FFFFFF' : colors.textMuted,
-                  fontFamily: typography.fontFamily.semiBold,
-                  fontSize: typography.sizes.base,
-                },
-              ]}
-            >
-              {strings.owner.manage.hours.saveButton}
-            </Text>
-          )}
-        </TouchableOpacity>
-      </View>
+      {showSaveButton && onSave ? (
+        <View style={{ marginTop: spacing.xl, marginBottom: spacing.xxl }}>
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={handleSave}
+            disabled={!isDirty || isSaving || activeDays.length === 0}
+            style={[
+              styles.saveButton,
+              {
+                backgroundColor:
+                  isDirty && !isSaving && activeDays.length > 0
+                    ? colors.primary
+                    : colors.surfaceSubtle,
+                borderRadius: radius.md,
+                paddingVertical: spacing.md,
+                opacity: isDirty && !isSaving && activeDays.length > 0 ? 1 : 0.6,
+              },
+            ]}
+          >
+            {isSaving ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <Text
+                style={[
+                  styles.saveButtonText,
+                  {
+                    color: isDirty && activeDays.length > 0 ? '#FFFFFF' : colors.textMuted,
+                    fontFamily: typography.fontFamily.semiBold,
+                    fontSize: typography.sizes.base,
+                  },
+                ]}
+              >
+                {strings.owner.manage.hours.saveButton}
+              </Text>
+            )}
+          </TouchableOpacity>
+        </View>
+      ) : null}
 
       {/* Time Picker Modal */}
       <TimePickerModal

@@ -18,12 +18,14 @@ import { Href, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, StepIndicator, TextField } from '@/components';
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_DELTA, strings } from '@/config';
-import { useSession } from '@/features/auth';
+import { useProfile, useSession } from '@/features/auth';
+import { HoursEditor } from '@/features/owner/components/hours-editor';
 import { pickImages, takePhoto, uploadPlaceCover } from '@/lib/media';
 import { useTheme } from '@/theme';
 import {
   DietType,
   FindSimilarPlacesResult,
+  PlaceTimings,
   PlaceType,
   PriceTier,
 } from '@/types/database';
@@ -33,11 +35,12 @@ import { DietTypeChips, PriceTierChips } from './optional-chips';
 import { PlaceTypeChips } from './place-type-chips';
 import { SimilarPlacesModal } from './similar-places-modal';
 
-type Step = 1 | 2 | 3;
+type Step = 1 | 2 | 3 | 4;
 
 const STEP_LABELS = [
   strings.addPlace.steps.location,
   strings.addPlace.steps.details,
+  strings.addPlace.steps.hours,
   strings.addPlace.steps.photo,
 ] as const;
 
@@ -45,8 +48,16 @@ export function AddPlaceScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { session } = useSession();
+  const { data: profile, isLoading: isProfileLoading } = useProfile();
   const { colors, radius, spacing, typography } = useTheme();
   const submitPlaceMutation = useSubmitPlace();
+
+  // Guard: Owner-only access
+  useEffect(() => {
+    if (!isProfileLoading && profile && profile.account_type !== 'owner') {
+      router.replace('/(tabs)' as Href);
+    }
+  }, [isProfileLoading, profile, router]);
 
   // Multi-step navigation state
   const [currentStep, setCurrentStep] = useState<Step>(1);
@@ -70,7 +81,11 @@ export function AddPlaceScreen() {
     placeType?: string;
   }>({});
 
-  // Step 3: Photo
+  // Step 3: Hours
+  const [timings, setTimings] = useState<PlaceTimings | null>(null);
+  const [skipHours, setSkipHours] = useState(false);
+
+  // Step 4: Photo
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -184,8 +199,8 @@ export function AddPlaceScreen() {
     setCurrentStep(2);
   };
 
-  // Step 2 -> Step 3 validation
-  const handleNextToPhoto = () => {
+  // Step 2 -> Step 3 validation (Details -> Hours)
+  const handleNextToHours = () => {
     const trimmedName = name.trim();
     const errors: { name?: string; placeType?: string } = {};
 
@@ -247,6 +262,7 @@ export function AddPlaceScreen() {
         p_price_tier: priceTier,
         p_diet_type: dietType,
         p_cover_url: uploadedCoverUrl,
+        p_timings: skipHours ? null : timings,
       });
 
       // 3. Mark success
@@ -296,6 +312,8 @@ export function AddPlaceScreen() {
     setPriceTier(null);
     setDietType(null);
     setDescription('');
+    setTimings(null);
+    setSkipHours(false);
     setPhotoUri(null);
     setSubmitError(null);
     setDetailsErrors({});
@@ -691,7 +709,7 @@ export function AddPlaceScreen() {
             />
             <Button
               title={strings.addPlace.step2.nextButton}
-              onPress={handleNextToPhoto}
+              onPress={handleNextToHours}
               variant="primary"
               style={{ flex: 2 }}
             />
@@ -699,8 +717,101 @@ export function AddPlaceScreen() {
         </ScrollView>
       )}
 
-      {/* STEP 3: COVER PHOTO */}
+      {/* STEP 3: HOURS */}
       {currentStep === 3 && (
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={[styles.scrollContent, { padding: spacing.md }]}
+        >
+          <Text
+            style={[
+              styles.stepTitle,
+              {
+                color: colors.text,
+                fontFamily: typography.fontFamily.bold,
+                fontSize: typography.sizes.xl,
+              },
+            ]}
+          >
+            {strings.addPlace.stepHours.title}
+          </Text>
+          <Text
+            style={[
+              styles.stepSubtitle,
+              {
+                color: colors.textMuted,
+                fontFamily: typography.fontFamily.regular,
+                fontSize: typography.sizes.sm,
+                marginBottom: spacing.md,
+              },
+            ]}
+          >
+            {strings.addPlace.stepHours.subtitle}
+          </Text>
+
+          <HoursEditor
+            initialTimings={timings}
+            showSaveButton={false}
+            onChange={(newTimings) => {
+              setTimings(newTimings);
+              setSkipHours(false);
+            }}
+          />
+
+          <Text
+            style={{
+              color: colors.textMuted,
+              fontFamily: typography.fontFamily.regular,
+              fontSize: typography.sizes.xs,
+              marginTop: spacing.sm,
+              marginBottom: spacing.lg,
+            }}
+          >
+            {strings.addPlace.stepHours.helperText}
+          </Text>
+
+          <View style={styles.formButtonRow}>
+            <Button
+              title={strings.addPlace.stepHours.backButton}
+              onPress={() => setCurrentStep(2)}
+              variant="outline"
+              style={{ flex: 1, marginRight: spacing.sm }}
+            />
+            <Button
+              title={strings.addPlace.stepHours.nextButton}
+              onPress={() => setCurrentStep(4)}
+              variant="primary"
+              style={{ flex: 2 }}
+            />
+          </View>
+
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={() => {
+              setSkipHours(true);
+              setTimings(null);
+              setCurrentStep(4);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={strings.addPlace.stepHours.skipButton}
+            style={{ marginTop: spacing.md, alignSelf: 'center', padding: spacing.xs }}
+          >
+            <Text
+              style={{
+                color: colors.textMuted,
+                fontFamily: typography.fontFamily.medium,
+                fontSize: typography.sizes.sm,
+                textDecorationLine: 'underline',
+              }}
+            >
+              {strings.addPlace.stepHours.skipButton}
+            </Text>
+          </TouchableOpacity>
+        </ScrollView>
+      )}
+
+      {/* STEP 4: COVER PHOTO */}
+      {currentStep === 4 && (
         <ScrollView
           showsVerticalScrollIndicator={false}
           contentContainerStyle={[styles.scrollContent, { padding: spacing.md }]}
@@ -859,7 +970,7 @@ export function AddPlaceScreen() {
           <View style={styles.formButtonRow}>
             <Button
               title={strings.addPlace.step3.backButton}
-              onPress={() => setCurrentStep(2)}
+              onPress={() => setCurrentStep(3)}
               variant="outline"
               disabled={isSubmitting}
               style={{ flex: 1, marginRight: spacing.sm }}

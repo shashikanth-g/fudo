@@ -321,6 +321,7 @@ export interface SubmitPlaceParams {
   p_price_tier?: PriceTier | null;
   p_diet_type?: DietType | null;
   p_cover_url?: string | null;
+  p_timings?: PlaceTimings | null;
 }
 
 /**
@@ -532,6 +533,52 @@ export interface GetMyOwnedPlacesResult {
   rating_avg: number;
   rating_count: number;
   unreplied_reviews: number;
+  timings?: PlaceTimings | null;
+}
+
+/**
+ * 017_owner_places_suggestions_hours.sql Types
+ */
+
+export type SuggestionStatus = 'new' | 'done' | 'dismissed';
+
+export interface PlaceSuggestion {
+  id: string;
+  user_id: string;
+  name: string;
+  area: string | null;
+  note: string | null;
+  status: SuggestionStatus;
+  created_at: string;
+}
+
+export interface SuggestPlaceParams {
+  p_name: string;
+  p_area?: string | null;
+  p_note?: string | null;
+}
+
+export interface AdminListSuggestionsParams {
+  p_status?: SuggestionStatus | 'all';
+  p_page_size?: number;
+  p_page_offset?: number;
+}
+
+export interface AdminSuggestionItem {
+  id: string;
+  name: string;
+  area: string | null;
+  note: string | null;
+  status: SuggestionStatus;
+  created_at: string;
+  user_id: string;
+  username: string;
+  display_name: string | null;
+}
+
+export interface AdminReviewSuggestionParams {
+  p_id: string;
+  p_status: SuggestionStatus;
 }
 
 

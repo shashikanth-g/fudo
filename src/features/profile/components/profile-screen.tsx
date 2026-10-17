@@ -416,35 +416,67 @@ export function ProfileScreen() {
 
         <View style={[styles.menuDivider, { backgroundColor: colors.border }]} />
 
-        <TouchableOpacity
-          activeOpacity={0.75}
-          onPress={() => router.push('/add-place' as Href)}
-          accessibilityRole="button"
-          accessibilityLabel={strings.addPlace.title}
-          style={[styles.menuRow, { paddingVertical: spacing.md, paddingHorizontal: spacing.md }]}
-        >
-          <View style={styles.menuLeft}>
-            <Ionicons
-              name="add-circle-outline"
-              size={20}
-              color={colors.primary}
-              style={{ marginRight: spacing.sm }}
-            />
-            <Text
-              style={[
-                styles.menuTitle,
-                {
-                  color: colors.text,
-                  fontFamily: typography.fontFamily.medium,
-                  fontSize: typography.sizes.base,
-                },
-              ]}
-            >
-              {strings.addPlace.title}
-            </Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-        </TouchableOpacity>
+        {isOwner ? (
+          <TouchableOpacity
+            activeOpacity={0.75}
+            onPress={() => router.push('/add-place' as Href)}
+            accessibilityRole="button"
+            accessibilityLabel={strings.addPlace.title}
+            style={[styles.menuRow, { paddingVertical: spacing.md, paddingHorizontal: spacing.md }]}
+          >
+            <View style={styles.menuLeft}>
+              <Ionicons
+                name="add-circle-outline"
+                size={20}
+                color={colors.primary}
+                style={{ marginRight: spacing.sm }}
+              />
+              <Text
+                style={[
+                  styles.menuTitle,
+                  {
+                    color: colors.text,
+                    fontFamily: typography.fontFamily.medium,
+                    fontSize: typography.sizes.base,
+                  },
+                ]}
+              >
+                {strings.addPlace.title}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity
+            activeOpacity={0.75}
+            onPress={() => router.push('/suggest-place' as Href)}
+            accessibilityRole="button"
+            accessibilityLabel={strings.suggestions.profileRowTitle}
+            style={[styles.menuRow, { paddingVertical: spacing.md, paddingHorizontal: spacing.md }]}
+          >
+            <View style={styles.menuLeft}>
+              <Ionicons
+                name="bulb-outline"
+                size={20}
+                color={colors.primary}
+                style={{ marginRight: spacing.sm }}
+              />
+              <Text
+                style={[
+                  styles.menuTitle,
+                  {
+                    color: colors.text,
+                    fontFamily: typography.fontFamily.medium,
+                    fontSize: typography.sizes.base,
+                  },
+                ]}
+              >
+                {strings.suggestions.profileRowTitle}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+          </TouchableOpacity>
+        )}
 
         {ownedPlaces.length > 0 && (
           <>

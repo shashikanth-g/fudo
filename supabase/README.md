@@ -28,6 +28,7 @@ Execute the SQL files in `supabase/migrations/` in the following numerical order
 | **14** | [`014_owner_tools.sql`](./migrations/014_owner_tools.sql)                         | Owner tools & place management: `validate_place_edit()` trigger on `places` (2-80 char name, 300 char desc, 200 char address, allowed place_type), `limit_place_dishes()` trigger (50 dishes max), `owner_save_dish()` RPC, `owner_remove_dish()` RPC, `owner_reply_to_review()` RPC, `owner_delete_reply()` RPC, and `get_my_owned_places()` dashboard RPC with `unreplied_reviews` counter. |
 | **15** | [`015_fix_admin_pending_places.sql`](./migrations/015_fix_admin_pending_places.sql) | PostGIS schema qualification fix: recreates `admin_list_pending_places()` with `::public.geometry` casts so that type resolution succeeds under `set search_path = ''`. |
 | **16** | [`016_fix_admin_coalesce.sql`](./migrations/016_fix_admin_coalesce.sql)             | SQL syntax constructs fix: removes invalid schema qualification from `coalesce()`, `nullif()`, `greatest()`, `least()`, `btrim()`, and `char_length()` in `validate_place_edit()` and `limit_place_dishes()`, and redeploys verified admin review functions (`admin_review_place`, `admin_review_claim`, `admin_set_verified`). |
+| **17** | [`017_owner_places_suggestions_hours.sql`](./migrations/017_owner_places_suggestions_hours.sql) | Owner places, user suggestions & opening hours: enforces owner-only adding/claiming via `is_owner_account()`, locks `profiles.account_type`, auto-links `owner_id = created_by` on approval in `admin_review_place()`, adds `place_suggestions` table with 5/day rate limit and admin review RPCs, validates opening hours format in `places.timings`, and upgrades `submit_place()` to store `p_timings`. |
 
 ---
 
@@ -547,6 +548,39 @@ Migration `016` fixes an issue where operations triggering updates to `public.pl
 - In SQL and PostgreSQL, constructs like `coalesce`, `nullif`, `greatest`, `least`, `case`, `exists`, and `in` are language syntax constructs built directly into the parser/grammar, not catalog functions in `pg_catalog`. Qualifying them (e.g. `pg_catalog.coalesce(...)`) causes PostgreSQL to search for a non-existent catalog function and throw error 42883.
 - Standard built-in SQL functions like `now()`, `btrim()`, `char_length()`, `lower()`, and `count()` also do not need schema qualification.
 - Extension types and functions (such as PostGIS `public.ST_Y`, `::public.geometry` and pg_trgm `public.similarity`) and user tables (`public.places`, `public.admin_actions`) must always be schema-qualified with `public.` when functions run under `set search_path = ''`.
+
+
+---
+
+## 🍽️ Owner Places, User Suggestions & Hours (`017_owner_places_suggestions_hours.sql`)
+
+Migration `017` introduces owner-only restrictions, place suggestions for normal users, account-type protection, owner auto-linking on approval, and strict opening hours validation.
+
+### Key Components
+
+1. **Owner-Only Adding and Claiming**:
+   - `public.is_owner_account() returns boolean`: Security definer function checking if `auth.uid()` has `account_type = 'owner'` in `public.profiles`.
+   - `public.require_owner_account() returns trigger`: Applied BEFORE INSERT on `public.places` (`require_owner_account_places_trigger`) and `public.place_claims` (`require_owner_account_claims_trigger`). Bypassed for admins, SQL Editor/Dashboard, and `service_role`; otherwise raises `42501` `'Only food owner accounts can add or claim places'`.
+
+2. **Account Type Protection**:
+   - `public.protect_account_type() returns trigger`: Applied BEFORE UPDATE on `public.profiles` (`protect_account_type_trigger`). Prevents changing `account_type` once created (bypassed for admins/service_role).
+
+3. **Auto-Link Owner on Approval**:
+   - `public.admin_review_place()`: When decision is `'approve'`, if `owner_id is null` and the submitter (`created_by`) has `account_type = 'owner'`, automatically sets `places.owner_id = created_by`.
+   - Includes one-time data fix linking previously approved places by owner accounts.
+
+4. **Place Suggestions for Normal Users**:
+   - Table `public.place_suggestions`: Tracks submissions from non-owners with `id`, `user_id`, `name` (2-80 chars), `area` (<= 100 chars), `note` (<= 300 chars), `status` (`'new'`, `'done'`, `'dismissed'`), and `created_at`.
+   - RLS policies: Users can view and insert their own suggestions.
+   - Rate limit trigger `limit_place_suggestions_trigger`: Limits users to at most 5 suggestions per rolling 24 hours.
+   - RPC `public.suggest_place(p_name, p_area, p_note) returns uuid`: Client-facing function to submit a place suggestion.
+   - Admin RPC `public.admin_list_suggestions(p_status, p_page_size, p_page_offset)`: Paginated suggestions list (oldest first for `'new'`).
+   - Admin RPC `public.admin_review_suggestion(p_id, p_status)`: Updates status to `'done'`, `'dismissed'`, or `'new'` and logs to `public.admin_actions`.
+
+5. **Opening Hours Validation & Submit Upgrade**:
+   - `public.is_valid_timings(p_timings jsonb) returns boolean`: Immutable validator verifying format `{"open": "HH:MM", "close": "HH:MM", "days": ["Mon", ...]}` with valid 24h times (00:00 to 23:59) and allowed days.
+   - `public.validate_place_timings() returns trigger`: Applied BEFORE INSERT OR UPDATE on `public.places`.
+   - `public.submit_place()`: Recreated with new parameter `p_timings jsonb default null`, storing opening hours directly on place creation.
 
 
 ---

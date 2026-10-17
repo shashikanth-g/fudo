@@ -121,6 +121,12 @@ export function mapPlaceErrorMessage(rawMessage: string): string {
   if (lower.includes('invalid place type')) {
     return strings.addPlace.errors.placeTypeRequired;
   }
+  if (lower.includes('only food owner accounts can add or claim places')) {
+    return strings.addPlace.errors.ownerOnly;
+  }
+  if (lower.includes('invalid opening hours')) {
+    return strings.addPlace.errors.invalidHours;
+  }
   if (lower.includes('network') || lower.includes('fetch failed')) {
     return strings.auth.errors.networkError;
   }
