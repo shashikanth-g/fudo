@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
+import { Href, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { PLACE_TYPE_LABELS, PRICE_TIER_LABELS, strings } from '@/config';
 import { useProfile } from '@/features/auth';
@@ -222,7 +222,7 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
       <View style={{ flex: 1, backgroundColor: colors.background }}>
         <PlaceProfileSkeleton />
         <TouchableOpacity
-          onPress={() => router.back()}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)' as Href))}
           accessibilityRole="button"
           accessibilityLabel={strings.place.backButton}
           activeOpacity={0.8}
@@ -338,7 +338,7 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
           {strings.place.notFoundSubtitle}
         </Text>
         <TouchableOpacity
-          onPress={() => router.back()}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)' as Href))}
           accessibilityRole="button"
           accessibilityLabel={strings.place.backButton}
           style={[
@@ -409,7 +409,7 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
 
           {/* Floating Back Button */}
           <TouchableOpacity
-            onPress={() => router.back()}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)' as Href))}
             accessibilityRole="button"
             accessibilityLabel={strings.place.backButton}
             activeOpacity={0.8}

@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { Href, useRouter } from 'expo-router';
 import { strings } from '@/config';
 import { useRefreshHandler } from '@/lib/refresh';
 import { useTheme } from '@/theme';
@@ -45,7 +45,7 @@ export const OwnerPlacesScreen = memo(function OwnerPlacesScreen() {
       <View style={[styles.container, { backgroundColor: colors.background }]}>
         <OwnerHeader
           title={strings.owner.myPlaces.title}
-          onBackPress={() => router.back()}
+          onBackPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/profile' as Href))}
         />
         <View style={styles.centerContainer}>
           <ActivityIndicator size="large" color={colors.primary} />
@@ -59,7 +59,7 @@ export const OwnerPlacesScreen = memo(function OwnerPlacesScreen() {
       <View style={[styles.container, { backgroundColor: colors.background }]}>
         <OwnerHeader
           title={strings.owner.myPlaces.title}
-          onBackPress={() => router.back()}
+          onBackPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/profile' as Href))}
         />
         <View style={[styles.centerContainer, { padding: spacing.xl }]}>
           <MaterialCommunityIcons
@@ -117,7 +117,7 @@ export const OwnerPlacesScreen = memo(function OwnerPlacesScreen() {
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       <OwnerHeader
         title={strings.owner.myPlaces.title}
-        onBackPress={() => router.back()}
+        onBackPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/profile' as Href))}
       />
 
       <FlatList

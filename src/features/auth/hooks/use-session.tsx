@@ -209,6 +209,24 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     }
     try {
       const profile = await saveProfileSetup(user.id, params);
+
+      // Immediately populate react-query profile cache for current user and invalidate views
+      queryClient.setQueryData(['profile', user.id], profile);
+      queryClient.invalidateQueries({ queryKey: ['profile', user.id] });
+      queryClient.invalidateQueries({ queryKey: ['profile'] });
+      queryClient.invalidateQueries({ queryKey: ['places'] });
+      queryClient.invalidateQueries({ queryKey: ['place-reviews'] });
+      queryClient.invalidateQueries({ queryKey: ['reviews'] });
+      queryClient.invalidateQueries({ queryKey: ['admin'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-owners'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-claims'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-actions'] });
+      queryClient.invalidateQueries({ queryKey: ['admin-suggestions'] });
+      queryClient.invalidateQueries({ queryKey: ['my-places'] });
+      queryClient.invalidateQueries({ queryKey: ['my-claims'] });
+      queryClient.invalidateQueries({ queryKey: ['owner-places'] });
+      queryClient.invalidateQueries({ queryKey: ['my-owned-places'] });
+
       // Refresh user state so user_metadata.onboarded updates
       await refreshSession();
       return profile;

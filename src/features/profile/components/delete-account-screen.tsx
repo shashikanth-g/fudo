@@ -9,7 +9,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Href, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, TextField } from '@/components';
@@ -67,7 +67,7 @@ export const DeleteAccountScreen = memo(function DeleteAccountScreen() {
         ]}
       >
         <TouchableOpacity
-          onPress={() => router.back()}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/settings' as Href))}
           disabled={deleteAccountMutation.isPending}
           accessibilityRole="button"
           accessibilityLabel={strings.common.cancel}

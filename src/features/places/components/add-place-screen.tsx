@@ -412,8 +412,10 @@ export function AddPlaceScreen() {
           onPress={() => {
             if (currentStep > 1) {
               setCurrentStep((currentStep - 1) as Step);
-            } else {
+            } else if (router.canGoBack()) {
               router.back();
+            } else {
+              router.replace('/(tabs)' as Href);
             }
           }}
           accessibilityRole="button"

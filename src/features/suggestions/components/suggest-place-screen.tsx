@@ -175,7 +175,7 @@ export function SuggestPlaceScreen() {
       >
         <TouchableOpacity
           activeOpacity={0.7}
-          onPress={() => router.back()}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)' as Href))}
           accessibilityRole="button"
           accessibilityLabel={strings.common.close}
           style={styles.backButton}

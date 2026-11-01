@@ -136,7 +136,7 @@ export function ClaimPlaceScreen({ placeId }: ClaimPlaceScreenProps) {
             />
             <Button
               title={strings.claimPlace.closeButton}
-              onPress={() => router.back()}
+              onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)' as Href))}
               variant="outline"
             />
           </View>
@@ -165,7 +165,7 @@ export function ClaimPlaceScreen({ placeId }: ClaimPlaceScreenProps) {
       >
         <TouchableOpacity
           activeOpacity={0.7}
-          onPress={() => router.back()}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)' as Href))}
           accessibilityRole="button"
           accessibilityLabel={strings.common.close}
           style={styles.closeBtn}

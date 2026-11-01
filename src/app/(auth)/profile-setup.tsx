@@ -4,12 +4,13 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, ScreenContainer, TextField } from '@/components';
 import { strings } from '@/config';
-import { useSession } from '@/features/auth';
+import { useProfileSetup, useSession } from '@/features/auth';
 import { useTheme } from '@/theme';
 
 export default function ProfileSetupScreen() {
   const router = useRouter();
-  const { user, completeProfileSetup, logOut } = useSession();
+  const { user, logOut } = useSession();
+  const profileSetupMutation = useProfileSetup();
   const { colors, spacing, radius, typography } = useTheme();
 
   // Prepopulate display name if present in user metadata
@@ -71,7 +72,7 @@ export default function ProfileSetupScreen() {
 
     try {
       setLoading(true);
-      await completeProfileSetup({
+      await profileSetupMutation.mutateAsync({
         username: username.trim().toLowerCase(),
         displayName: displayName.trim(),
         bio: bio.trim() || undefined,

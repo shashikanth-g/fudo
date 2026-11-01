@@ -1,6 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Href, useLocalSearchParams, useRouter } from 'expo-router';
 import { Button } from '@/components';
 import { strings } from '@/config';
 import { useTheme } from '@/theme';
@@ -62,7 +62,7 @@ export default function ReviewModalScreen() {
         </Text>
         <Button
           title={strings.common.close}
-          onPress={() => router.back()}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace(`/place/${placeId}` as Href))}
           variant="secondary"
         />
       </View>
@@ -74,7 +74,7 @@ export default function ReviewModalScreen() {
       placeId={placeId}
       placeName={place?.name ?? ''}
       initialReview={myReview}
-      onClose={() => router.back()}
+      onClose={() => (router.canGoBack() ? router.back() : router.replace(`/place/${placeId}` as Href))}
     />
   );
 }

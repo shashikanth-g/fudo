@@ -10,7 +10,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Href, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Avatar, TextField } from '@/components';
@@ -135,13 +135,21 @@ export const EditProfileScreen = memo(function EditProfileScreen() {
 
   const handleDiscardCheck = useCallback(() => {
     if (!hasChanges) {
-      router.back();
+      if (router.canGoBack()) {
+        router.back();
+      } else {
+        router.replace('/(tabs)/profile' as Href);
+      }
       return;
     }
 
     if (Platform.OS === 'web') {
       if (window.confirm(`${strings.editProfile.discardDialog.title}\n${strings.editProfile.discardDialog.message}`)) {
-        router.back();
+        if (router.canGoBack()) {
+          router.back();
+        } else {
+          router.replace('/(tabs)/profile' as Href);
+        }
       }
     } else {
       Alert.alert(
@@ -155,7 +163,13 @@ export const EditProfileScreen = memo(function EditProfileScreen() {
           {
             text: strings.editProfile.discardDialog.discard,
             style: 'destructive',
-            onPress: () => router.back(),
+            onPress: () => {
+              if (router.canGoBack()) {
+                router.back();
+              } else {
+                router.replace('/(tabs)/profile' as Href);
+              }
+            },
           },
         ]
       );
@@ -190,7 +204,11 @@ export const EditProfileScreen = memo(function EditProfileScreen() {
         void deleteAvatarImage(profile.avatar_url);
       }
 
-      router.back();
+      if (router.canGoBack()) {
+        router.back();
+      } else {
+        router.replace('/(tabs)/profile' as Href);
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : strings.auth.errors.generic;
       Alert.alert(strings.common.error, msg);

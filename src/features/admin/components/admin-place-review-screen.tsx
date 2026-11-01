@@ -61,7 +61,11 @@ export function AdminPlaceReviewScreen() {
             p_place_id: id,
             p_decision: 'approve',
           });
-          router.back();
+          if (router.canGoBack()) {
+            router.back();
+          } else {
+            router.replace('/admin/pending-places' as Href);
+          }
         } catch (err: unknown) {
           const msg = err instanceof Error ? err.message : strings.admin.errors.generic;
           Alert.alert(strings.common.error, msg);
@@ -86,7 +90,11 @@ export function AdminPlaceReviewScreen() {
             p_reason: reason,
           });
           setShowRejectSheet(false);
-          router.back();
+          if (router.canGoBack()) {
+            router.back();
+          } else {
+            router.replace('/admin/pending-places' as Href);
+          }
         } catch (err: unknown) {
           const msg = err instanceof Error ? err.message : strings.admin.errors.generic;
           Alert.alert(strings.common.error, msg);
@@ -131,7 +139,7 @@ export function AdminPlaceReviewScreen() {
           </Text>
           <Button
             title={strings.common.close}
-            onPress={() => router.back()}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/admin/pending-places' as Href))}
             variant="secondary"
             style={{ marginTop: spacing.md }}
           />

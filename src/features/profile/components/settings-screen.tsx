@@ -152,7 +152,7 @@ export const SettingsScreen = memo(function SettingsScreen() {
         ]}
       >
         <TouchableOpacity
-          onPress={() => router.back()}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/(tabs)/profile' as Href))}
           accessibilityRole="button"
           accessibilityLabel={strings.common.close}
           style={[styles.headerButton, { padding: spacing.xs }]}

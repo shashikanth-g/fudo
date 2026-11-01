@@ -162,7 +162,7 @@ export default function SignUpScreen() {
       {/* Header with back button */}
       <View style={styles.header}>
         <TouchableOpacity
-          onPress={() => router.back()}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/(auth)/welcome'))}
           accessibilityRole="button"
           accessibilityLabel="Go back"
           style={[styles.backButton, { marginBottom: spacing.md }]}

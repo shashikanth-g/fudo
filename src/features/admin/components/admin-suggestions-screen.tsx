@@ -7,7 +7,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { Href, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, SegmentedControl } from '@/components';
 import { strings } from '@/config';
@@ -343,7 +343,7 @@ export function AdminSuggestionsScreen() {
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       <AdminHeader
         title={strings.admin.suggestions.title}
-        onBackPress={() => router.back()}
+        onBackPress={() => (router.canGoBack() ? router.back() : router.replace('/admin' as Href))}
       />
 
       <AdminOfflineBanner />

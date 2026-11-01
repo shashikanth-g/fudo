@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
+import { Href, useRouter } from 'expo-router';
 import { strings } from '@/config';
 import { useSession } from '@/features/auth';
 import {
@@ -374,7 +374,10 @@ export const ManagePlaceScreen = memo(function ManagePlaceScreen({
   if (isPlaceLoading && !place) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <OwnerHeader title={strings.owner.manage.title} onBackPress={() => router.back()} />
+        <OwnerHeader
+          title={strings.owner.manage.title}
+          onBackPress={() => (router.canGoBack() ? router.back() : router.replace('/owner' as Href))}
+        />
         <View style={styles.centerContainer}>
           <ActivityIndicator size="large" color={colors.primary} />
           <Text
@@ -399,7 +402,10 @@ export const ManagePlaceScreen = memo(function ManagePlaceScreen({
   if (isPlaceError || (place && !place.is_mine)) {
     return (
       <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <OwnerHeader title={strings.owner.manage.title} onBackPress={() => router.back()} />
+        <OwnerHeader
+          title={strings.owner.manage.title}
+          onBackPress={() => (router.canGoBack() ? router.back() : router.replace('/owner' as Href))}
+        />
         <View style={[styles.centerContainer, { padding: spacing.xl }]}>
           <MaterialCommunityIcons
             name="alert-circle-outline"
@@ -424,7 +430,13 @@ export const ManagePlaceScreen = memo(function ManagePlaceScreen({
           </Text>
           <TouchableOpacity
             activeOpacity={0.8}
-            onPress={() => (place && !place.is_mine ? router.back() : refetchPlace())}
+            onPress={() =>
+              place && !place.is_mine
+                ? router.canGoBack()
+                  ? router.back()
+                  : router.replace('/owner' as Href)
+                : refetchPlace()
+            }
             style={[
               styles.retryButton,
               {
@@ -468,7 +480,7 @@ export const ManagePlaceScreen = memo(function ManagePlaceScreen({
     >
       <OwnerHeader
         title={place?.name || strings.owner.manage.title}
-        onBackPress={() => router.back()}
+        onBackPress={() => (router.canGoBack() ? router.back() : router.replace('/owner' as Href))}
       />
 
       {/* Tab Segmented Bar */}
