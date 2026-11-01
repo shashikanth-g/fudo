@@ -17,6 +17,7 @@ import { Href, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, StatusChip } from '@/components';
 import { strings } from '@/config';
+import { useRefreshHandler } from '@/lib/refresh';
 import { useTheme } from '@/theme';
 import { AdminListPlacesResult, PlaceStatus } from '@/types/database';
 import { useAdminPlaces, useAdminReviewPlace } from '../hooks';
@@ -48,6 +49,8 @@ export function AdminPlacesScreen() {
     isFetchingNextPage,
     isError,
   } = useAdminPlaces(searchQuery.trim() || null, statusParam);
+
+  const handleRefresh = useRefreshHandler(refetch);
 
   const reviewPlaceMutation = useAdminReviewPlace();
 
@@ -355,7 +358,7 @@ export function AdminPlacesScreen() {
         refreshControl={
           <RefreshControl
             refreshing={isRefetching}
-            onRefresh={refetch}
+            onRefresh={handleRefresh}
             tintColor={colors.primary}
           />
         }

@@ -45,7 +45,11 @@
           "photosPermission": "Fudo needs access to your photos so you can add them to reviews.",
           "cameraPermission": "Fudo needs your camera so you can take photos of your food."
         }
-      ]
+      ],
+      "expo-font",
+      "expo-image",
+      "expo-status-bar",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true,

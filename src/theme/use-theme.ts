@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { useColorScheme } from 'react-native';
+import { ColorValue, useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   ColorPalette,
@@ -97,4 +97,18 @@ export function useTheme(): Theme {
   }
 
   return context;
+}
+
+/**
+ * Resolves a tab bar icon color to a concrete string, falling back to a theme color
+ * if null, undefined, or non-string is received from navigation.
+ */
+export function resolveTabColor(
+  color: ColorValue | null | undefined,
+  fallback: string
+): string {
+  if (typeof color === 'string') {
+    return color;
+  }
+  return fallback;
 }

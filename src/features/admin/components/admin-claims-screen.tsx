@@ -18,6 +18,7 @@ import { Href, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Avatar, Button, SegmentedControl, StatusChip } from '@/components';
 import { strings } from '@/config';
+import { useRefreshHandler } from '@/lib/refresh';
 import { useTheme } from '@/theme';
 import { AdminListClaimsResult, ClaimStatus } from '@/types/database';
 import { useAdminClaims, useAdminReviewClaim } from '../hooks';
@@ -59,6 +60,8 @@ export function AdminClaimsScreen() {
     isFetchingNextPage,
     isError,
   } = useAdminClaims(statusTab);
+
+  const handleRefresh = useRefreshHandler(refetch);
 
   const reviewClaimMutation = useAdminReviewClaim();
 
@@ -294,7 +297,7 @@ export function AdminClaimsScreen() {
         refreshControl={
           <RefreshControl
             refreshing={isRefetching}
-            onRefresh={refetch}
+            onRefresh={handleRefresh}
             tintColor={colors.primary}
           />
         }

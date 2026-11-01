@@ -12,6 +12,7 @@ import { Href, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button } from '@/components';
 import { strings } from '@/config';
+import { useRefreshHandler } from '@/lib/refresh';
 import { useTheme } from '@/theme';
 import { useAdminNewSuggestionsCount, useAdminOverview } from '../hooks';
 import { AdminHeader } from './admin-header';
@@ -29,6 +30,8 @@ export function AdminOverviewScreen() {
     refetch,
     isError,
   } = useAdminOverview();
+
+  const handleRefresh = useRefreshHandler(refetch);
 
   const { data: newSuggestionsCount } = useAdminNewSuggestionsCount();
 
@@ -80,7 +83,7 @@ export function AdminOverviewScreen() {
         refreshControl={
           <RefreshControl
             refreshing={isRefetching}
-            onRefresh={refetch}
+            onRefresh={handleRefresh}
             tintColor={colors.primary}
           />
         }

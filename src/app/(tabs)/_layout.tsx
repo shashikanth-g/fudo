@@ -3,7 +3,7 @@ import { Platform, StyleSheet } from 'react-native';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { appConfig } from '@/config';
-import { useTheme } from '@/theme';
+import { resolveTabColor, useTheme } from '@/theme';
 
 export default function TabLayout() {
   const { colors, typography } = useTheme();
@@ -36,7 +36,7 @@ export default function TabLayout() {
           title: tabs.map.label,
           tabBarLabel: tabs.map.label,
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="map-outline" size={size} color={color} />
+            <Ionicons name="map-outline" size={size} color={resolveTabColor(color, colors.tabBarInactive)} />
           ),
         }}
       />
@@ -46,7 +46,7 @@ export default function TabLayout() {
           title: tabs.craves.label,
           tabBarLabel: tabs.craves.label,
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="play-circle-outline" size={size} color={color} />
+            <Ionicons name="play-circle-outline" size={size} color={resolveTabColor(color, colors.tabBarInactive)} />
           ),
         }}
       />
@@ -56,7 +56,7 @@ export default function TabLayout() {
           title: tabs.favourites.label,
           tabBarLabel: tabs.favourites.label,
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="heart-outline" size={size} color={color} />
+            <Ionicons name="heart-outline" size={size} color={resolveTabColor(color, colors.tabBarInactive)} />
           ),
         }}
       />
@@ -66,7 +66,7 @@ export default function TabLayout() {
           title: tabs.chat.label,
           tabBarLabel: tabs.chat.label,
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="chatbubble-outline" size={size} color={color} />
+            <Ionicons name="chatbubble-outline" size={size} color={resolveTabColor(color, colors.tabBarInactive)} />
           ),
         }}
       />
@@ -76,7 +76,7 @@ export default function TabLayout() {
           title: tabs.profile.label,
           tabBarLabel: tabs.profile.label,
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="person-outline" size={size} color={color} />
+            <Ionicons name="person-outline" size={size} color={resolveTabColor(color, colors.tabBarInactive)} />
           ),
         }}
       />

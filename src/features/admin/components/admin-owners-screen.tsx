@@ -12,6 +12,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { Avatar, Button } from '@/components';
 import { strings } from '@/config';
+import { useRefreshHandler } from '@/lib/refresh';
 import { useTheme } from '@/theme';
 import { AdminListOwnersResult } from '@/types/database';
 import { useAdminOwners, useAdminSetVerified } from '../hooks';
@@ -36,6 +37,8 @@ export function AdminOwnersScreen() {
     isFetchingNextPage,
     isError,
   } = useAdminOwners();
+
+  const handleRefresh = useRefreshHandler(refetch);
 
   const setVerifiedMutation = useAdminSetVerified();
 
@@ -279,7 +282,7 @@ export function AdminOwnersScreen() {
         refreshControl={
           <RefreshControl
             refreshing={isRefetching}
-            onRefresh={refetch}
+            onRefresh={handleRefresh}
             tintColor={colors.primary}
           />
         }

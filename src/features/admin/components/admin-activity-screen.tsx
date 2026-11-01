@@ -10,6 +10,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { Button } from '@/components';
 import { strings } from '@/config';
+import { useRefreshHandler } from '@/lib/refresh';
 import { useTheme } from '@/theme';
 import { AdminListActionsResult } from '@/types/database';
 import { useAdminActions } from '../hooks';
@@ -106,6 +107,8 @@ export function AdminActivityScreen() {
     isFetchingNextPage,
     isError,
   } = useAdminActions();
+
+  const handleRefresh = useRefreshHandler(refetch);
 
   const renderItem = ({ item }: { item: AdminListActionsResult }) => {
     const actionInfo = formatActionLabel(item.action);
@@ -248,7 +251,7 @@ export function AdminActivityScreen() {
         refreshControl={
           <RefreshControl
             refreshing={isRefetching}
-            onRefresh={refetch}
+            onRefresh={handleRefresh}
             tintColor={colors.primary}
           />
         }

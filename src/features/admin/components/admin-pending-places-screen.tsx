@@ -13,6 +13,7 @@ import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { Button } from '@/components';
 import { PLACE_TYPE_LABELS, strings } from '@/config';
+import { useRefreshHandler } from '@/lib/refresh';
 import { useTheme } from '@/theme';
 import { AdminListPendingPlacesResult } from '@/types/database';
 import { useAdminPendingPlaces } from '../hooks';
@@ -46,6 +47,8 @@ export function AdminPendingPlacesScreen() {
     isFetchingNextPage,
     isError,
   } = useAdminPendingPlaces();
+
+  const handleRefresh = useRefreshHandler(refetch);
 
   const renderItem = ({ item }: { item: AdminListPendingPlacesResult }) => {
     const roleStr =
@@ -266,7 +269,7 @@ export function AdminPendingPlacesScreen() {
         refreshControl={
           <RefreshControl
             refreshing={isRefetching}
-            onRefresh={refetch}
+            onRefresh={handleRefresh}
             tintColor={colors.primary}
           />
         }

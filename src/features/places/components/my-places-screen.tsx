@@ -1,4 +1,13 @@
-import React, { useMemo, useState } from 'react';
+import { Button, SegmentedControl, StatusChip } from '@/components';
+import { PLACE_TYPE_LABELS, strings } from '@/config';
+import { useProfile, useSession } from '@/features/auth';
+import { useMyClaims } from '@/features/claims';
+import { useRefreshHandler } from '@/lib/refresh';
+import { useTheme } from '@/theme';
+import { MyClaimItem, MyPlaceItem } from '@/types/database';
+import { Ionicons } from '@expo/vector-icons';
+import { Href, useRouter } from 'expo-router';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -9,14 +18,6 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Href, useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import { Button, SegmentedControl, StatusChip } from '@/components';
-import { PLACE_TYPE_LABELS, strings } from '@/config';
-import { useProfile, useSession } from '@/features/auth';
-import { useMyClaims } from '@/features/claims';
-import { useTheme } from '@/theme';
-import { MyClaimItem, MyPlaceItem } from '@/types/database';
 import { useMyPlaces } from '../hooks';
 
 type TabType = 'submitted' | 'claims';
@@ -65,6 +66,9 @@ export function MyPlacesScreen() {
     isFetchingNextPage: isClaimsFetchingNextPage,
     isError: isClaimsError,
   } = useMyClaims();
+
+  const handleRefreshPlaces = useRefreshHandler(refetchPlaces);
+  const handleRefreshClaims = useRefreshHandler(refetchClaims);
 
   const currentUserId = session?.user?.id;
 
@@ -397,7 +401,7 @@ export function MyPlacesScreen() {
           refreshControl={
             <RefreshControl
               refreshing={isPlacesRefetching}
-              onRefresh={refetchPlaces}
+              onRefresh={handleRefreshPlaces}
               tintColor={colors.primary}
             />
           }
@@ -489,7 +493,7 @@ export function MyPlacesScreen() {
               <View style={{ paddingVertical: spacing.md, alignItems: 'center' }}>
                 <ActivityIndicator size="small" color={colors.primary} />
               </View>
-            ) : null
+            ) : undefined
           }
         />
       ) : (
@@ -501,7 +505,7 @@ export function MyPlacesScreen() {
           refreshControl={
             <RefreshControl
               refreshing={isClaimsRefetching}
-              onRefresh={refetchClaims}
+              onRefresh={handleRefreshClaims}
               tintColor={colors.primary}
             />
           }
@@ -585,7 +589,7 @@ export function MyPlacesScreen() {
               <View style={{ paddingVertical: spacing.md, alignItems: 'center' }}>
                 <ActivityIndicator size="small" color={colors.primary} />
               </View>
-            ) : null
+            ) : undefined
           }
         />
       )}

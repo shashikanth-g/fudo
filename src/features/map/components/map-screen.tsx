@@ -18,6 +18,7 @@ import { Button, SegmentedControl } from '@/components';
 import { DEFAULT_MAP_CENTER, DEFAULT_MAP_DELTA, strings } from '@/config';
 import { useProfile } from '@/features/auth';
 import { checkBackend, HealthStatus } from '@/lib/health';
+import { useRefreshHandler } from '@/lib/refresh';
 import { useTheme } from '@/theme';
 import {
   useMapFilters,
@@ -157,6 +158,8 @@ export function MapScreenContent() {
     isFetchingNextPage,
     fetchNextPage,
   } = useNearbyPlaces(searchCenter, effectiveRadiusM, nearbyOptions);
+
+  const handleRefresh = useRefreshHandler(refetch);
 
   // Fit map coordinates when a text query, filter, or wider search yields results
   const activeSearchKey = useMemo(() => {
@@ -983,7 +986,7 @@ export function MapScreenContent() {
             refreshControl={
               <RefreshControl
                 refreshing={isRefetching}
-                onRefresh={refetch}
+                onRefresh={handleRefresh}
                 tintColor={colors.primary}
               />
             }
@@ -1202,7 +1205,7 @@ export function MapScreenContent() {
                 <View style={{ paddingVertical: spacing.md, alignItems: 'center' }}>
                   <ActivityIndicator size="small" color={colors.primary} />
                 </View>
-              ) : null
+              ) : undefined
             }
           />
         </View>

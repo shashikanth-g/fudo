@@ -15,6 +15,7 @@ import { strings } from '@/config';
 import { useOnlineStatus } from '@/features/map/hooks';
 import { PlaceCard } from '@/features/map/components/place-card';
 import { PlaceCardSkeleton } from '@/features/map/components/place-card-skeleton';
+import { useRefreshHandler } from '@/lib/refresh';
 import { useTheme } from '@/theme';
 import {
   useFavouriteMap,
@@ -59,11 +60,13 @@ export function FavouritesScreen() {
     fetchNextPage,
   } = useMyFavourites(selectedList);
 
+  const refreshQuery = useRefreshHandler(refetch);
+
   const onRefresh = useCallback(async () => {
     setIsRefreshing(true);
-    await refetch();
+    await refreshQuery();
     setIsRefreshing(false);
-  }, [refetch]);
+  }, [refreshQuery]);
 
   const handleCardPress = useCallback(
     (placeId: string) => {

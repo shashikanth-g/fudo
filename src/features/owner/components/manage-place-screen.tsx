@@ -31,6 +31,7 @@ import {
   takePhoto,
   uploadPlaceCover,
 } from '@/lib/media';
+import { useRefreshHandler } from '@/lib/refresh';
 import { useTheme } from '@/theme';
 import {
   DietType,
@@ -160,10 +161,14 @@ export const ManagePlaceScreen = memo(function ManagePlaceScreen({
     return false;
   }, [place, name, placeType, priceTier, dietType, address, description, coverUrl]);
 
+  const refreshPlace = useRefreshHandler(refetchPlace);
+  const refreshDishes = useRefreshHandler(refetchDishes);
+  const refreshReviews = useRefreshHandler(refetchReviews);
+
   // Combined refresh handler
   const handleRefresh = useCallback(async () => {
-    await Promise.all([refetchPlace(), refetchDishes(), refetchReviews()]);
-  }, [refetchPlace, refetchDishes, refetchReviews]);
+    await Promise.all([refreshPlace(), refreshDishes(), refreshReviews()]);
+  }, [refreshPlace, refreshDishes, refreshReviews]);
 
   // Handle Cover Photo Picker
   const handlePickPhoto = async () => {

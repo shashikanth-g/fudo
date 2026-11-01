@@ -32,7 +32,7 @@ export const SearchBar = memo(function SearchBar({
   onClear,
 }: SearchBarProps) {
   const { colors, radius, spacing, typography } = useTheme();
-  const inputRef = useRef<TextInput>(null);
+  const inputRef = useRef<React.ElementRef<typeof TextInput>>(null);
 
   const [isFocused, setIsFocused] = useState(false);
   const [recentSearchesList, setRecentSearchesList] = useState<string[]>([]);

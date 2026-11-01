@@ -11,6 +11,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, SegmentedControl } from '@/components';
 import { strings } from '@/config';
+import { useRefreshHandler } from '@/lib/refresh';
 import { useTheme } from '@/theme';
 import { AdminSuggestionItem, SuggestionStatus } from '@/types/database';
 import { useAdminReviewSuggestion, useAdminSuggestions } from '../hooks';
@@ -48,6 +49,8 @@ export function AdminSuggestionsScreen() {
     isFetchingNextPage,
     isError,
   } = useAdminSuggestions(activeTab);
+
+  const handleRefresh = useRefreshHandler(refetch);
 
   const reviewMutation = useAdminReviewSuggestion();
 
@@ -405,7 +408,7 @@ export function AdminSuggestionsScreen() {
           refreshControl={
             <RefreshControl
               refreshing={isRefetching}
-              onRefresh={refetch}
+              onRefresh={handleRefresh}
               tintColor={colors.primary}
             />
           }
@@ -421,7 +424,7 @@ export function AdminSuggestionsScreen() {
               <View style={{ paddingVertical: spacing.md, alignItems: 'center' }}>
                 <ActivityIndicator size="small" color={colors.primary} />
               </View>
-            ) : null
+            ) : undefined
           }
         />
       )}

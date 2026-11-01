@@ -11,6 +11,7 @@ import {
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { strings } from '@/config';
+import { useRefreshHandler } from '@/lib/refresh';
 import { useTheme } from '@/theme';
 import { GetMyOwnedPlacesResult } from '@/types/database';
 import { useMyOwnedPlaces } from '../hooks';
@@ -28,6 +29,8 @@ export const OwnerPlacesScreen = memo(function OwnerPlacesScreen() {
     refetch,
     isRefetching,
   } = useMyOwnedPlaces();
+
+  const handleRefresh = useRefreshHandler(refetch);
 
   const handlePlacePress = (place: GetMyOwnedPlacesResult) => {
     router.push(`/owner/manage/${place.id}` as never);
@@ -134,7 +137,7 @@ export const OwnerPlacesScreen = memo(function OwnerPlacesScreen() {
         refreshControl={
           <RefreshControl
             refreshing={isRefetching}
-            onRefresh={refetch}
+            onRefresh={handleRefresh}
             colors={[colors.primary]}
             tintColor={colors.primary}
           />
