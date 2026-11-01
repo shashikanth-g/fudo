@@ -12,7 +12,7 @@ import {
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SessionProvider, useSession } from '@/features/auth';
 import { setupOnlineManager } from '@/lib/online-manager';
-import { useTheme } from '@/theme';
+import { ThemeProvider, useTheme } from '@/theme';
 
 // Connect NetInfo to React Query's onlineManager for automatic pause/resume/refetch
 setupOnlineManager();
@@ -81,6 +81,9 @@ function RootNavigation({ fontsLoaded }: { fontsLoaded: boolean }) {
         <Stack.Screen name="suggest-place" options={{ headerShown: false }} />
         <Stack.Screen name="admin" options={{ headerShown: false }} />
         <Stack.Screen name="owner" options={{ headerShown: false }} />
+        <Stack.Screen name="edit-profile" options={{ headerShown: false }} />
+        <Stack.Screen name="settings/index" options={{ headerShown: false }} />
+        <Stack.Screen name="settings/delete-account" options={{ headerShown: false }} />
       </Stack>
     </>
   );
@@ -107,10 +110,12 @@ export default function RootLayout() {
   );
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <SessionProvider>
-        <RootNavigation fontsLoaded={Boolean(fontsLoaded || fontError)} />
-      </SessionProvider>
-    </QueryClientProvider>
+    <ThemeProvider>
+      <QueryClientProvider client={queryClient}>
+        <SessionProvider>
+          <RootNavigation fontsLoaded={Boolean(fontsLoaded || fontError)} />
+        </SessionProvider>
+      </QueryClientProvider>
+    </ThemeProvider>
   );
 }

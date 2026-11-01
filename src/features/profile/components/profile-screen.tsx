@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { Href, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Button, ScreenContainer } from '@/components';
+import { Avatar, Button, ScreenContainer } from '@/components';
 import { strings } from '@/config';
 import { useIsAdmin } from '@/features/admin';
 import { useProfile, useSession } from '@/features/auth';
@@ -53,15 +53,6 @@ export function ProfileScreen() {
     }
   };
 
-  // Get initials for avatar
-  const getInitials = (name?: string | null): string => {
-    if (!name) return 'F';
-    const parts = name.trim().split(' ').filter(Boolean);
-    if (parts.length >= 2) {
-      return (parts[0][0] + parts[1][0]).toUpperCase();
-    }
-    return parts[0].slice(0, 2).toUpperCase();
-  };
 
   if (isLoading) {
     return (
@@ -120,28 +111,12 @@ export function ProfileScreen() {
     <ScreenContainer contentContainerStyle={styles.container}>
       {/* Profile Header */}
       <View style={styles.profileHeader}>
-        <View
-          style={[
-            styles.avatarCircle,
-            {
-              backgroundColor: colors.primaryMuted,
-              borderColor: colors.border,
-            },
-          ]}
-        >
-          <Text
-            style={[
-              styles.avatarText,
-              {
-                color: colors.primary,
-                fontFamily: typography.fontFamily.bold,
-                fontSize: typography.sizes.xl,
-              },
-            ]}
-          >
-            {getInitials(profile.display_name)}
-          </Text>
-        </View>
+        <Avatar
+          url={profile.avatar_url}
+          name={profile.display_name || profile.username}
+          size="lg"
+          style={{ marginBottom: spacing.sm }}
+        />
 
         <View style={styles.nameRow}>
           <Text
@@ -237,6 +212,81 @@ export function ProfileScreen() {
             {strings.profile.emptyBio}
           </Text>
         )}
+
+        {/* Profile Action Buttons: Edit Profile and Settings */}
+        <View style={[styles.actionButtonsRow, { marginTop: spacing.md, gap: spacing.sm }]}>
+          <TouchableOpacity
+            activeOpacity={0.75}
+            onPress={() => router.push('/edit-profile' as Href)}
+            accessibilityRole="button"
+            accessibilityLabel={strings.profile.editProfileButton}
+            style={[
+              styles.actionButton,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                borderRadius: radius.md,
+                paddingVertical: spacing.xs + 2,
+                paddingHorizontal: spacing.md,
+              },
+            ]}
+          >
+            <Ionicons
+              name="create-outline"
+              size={16}
+              color={colors.text}
+              style={{ marginRight: spacing.xs }}
+            />
+            <Text
+              style={[
+                styles.actionButtonText,
+                {
+                  color: colors.text,
+                  fontFamily: typography.fontFamily.semiBold,
+                  fontSize: typography.sizes.sm,
+                },
+              ]}
+            >
+              {strings.profile.editProfileButton}
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            activeOpacity={0.75}
+            onPress={() => router.push('/settings' as Href)}
+            accessibilityRole="button"
+            accessibilityLabel={strings.profile.settingsRow}
+            style={[
+              styles.actionButton,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                borderRadius: radius.md,
+                paddingVertical: spacing.xs + 2,
+                paddingHorizontal: spacing.md,
+              },
+            ]}
+          >
+            <Ionicons
+              name="settings-outline"
+              size={16}
+              color={colors.text}
+              style={{ marginRight: spacing.xs }}
+            />
+            <Text
+              style={[
+                styles.actionButtonText,
+                {
+                  color: colors.text,
+                  fontFamily: typography.fontFamily.semiBold,
+                  fontSize: typography.sizes.sm,
+                },
+              ]}
+            >
+              {strings.profile.settingsRow}
+            </Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* Stats Card */}
@@ -632,6 +682,38 @@ export function ProfileScreen() {
             </TouchableOpacity>
           </>
         )}
+
+        <View style={[styles.menuDivider, { backgroundColor: colors.border }]} />
+
+        <TouchableOpacity
+          activeOpacity={0.75}
+          onPress={() => router.push('/settings' as Href)}
+          accessibilityRole="button"
+          accessibilityLabel={strings.profile.settingsRow}
+          style={[styles.menuRow, { paddingVertical: spacing.md, paddingHorizontal: spacing.md }]}
+        >
+          <View style={styles.menuLeft}>
+            <Ionicons
+              name="settings-outline"
+              size={20}
+              color={colors.primary}
+              style={{ marginRight: spacing.sm }}
+            />
+            <Text
+              style={[
+                styles.menuTitle,
+                {
+                  color: colors.text,
+                  fontFamily: typography.fontFamily.medium,
+                  fontSize: typography.sizes.base,
+                },
+              ]}
+            >
+              {strings.profile.settingsRow}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+        </TouchableOpacity>
       </View>
 
       {/* Log Out Action */}
@@ -668,18 +750,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: 16,
   },
-  avatarCircle: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
-    borderWidth: 1.5,
+  actionButtonsRow: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 12,
   },
-  avatarText: {
-    letterSpacing: 1,
+  actionButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
   },
+  actionButtonText: {},
   nameRow: {
     flexDirection: 'row',
     alignItems: 'center',

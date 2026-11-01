@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import { Href, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { Button, SegmentedControl, StatusChip } from '@/components';
+import { Avatar, Button, SegmentedControl, StatusChip } from '@/components';
 import { strings } from '@/config';
 import { useTheme } from '@/theme';
 import { AdminListClaimsResult, ClaimStatus } from '@/types/database';
@@ -187,7 +187,12 @@ export function AdminClaimsScreen() {
               {item.place_name}
             </Text>
 
-            <View style={[styles.claimantRow, { marginTop: 2 }]}>
+            <View style={[styles.claimantRow, { marginTop: 4, alignItems: 'center' }]}>
+              <Avatar
+                name={item.claimant_username}
+                size="sm"
+                style={{ marginRight: spacing.xs }}
+              />
               <Text
                 style={[
                   styles.claimantText,

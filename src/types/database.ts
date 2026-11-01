@@ -581,5 +581,14 @@ export interface AdminReviewSuggestionParams {
   p_status: SuggestionStatus;
 }
 
+/**
+ * 018_profile_settings_delete_account.sql Types
+ */
+
+export interface DeleteMyAccountParams {
+  p_confirm: string;
+}
+
+
 
 

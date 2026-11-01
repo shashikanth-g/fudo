@@ -25,3 +25,18 @@ export const PLACE_MEDIA_CONFIG = {
 } as const;
 
 export type PlaceMediaConfig = typeof PLACE_MEDIA_CONFIG;
+
+/**
+ * Configuration and constraints for user profile avatar handling.
+ * Limits: 1 photo, longest side 512 px, JPEG quality 0.8, 2 MB max after processing.
+ */
+export const AVATAR_MEDIA_CONFIG = {
+  maxPhotos: 1,
+  maxDimensionPx: 512,
+  jpegQuality: 0.8,
+  maxFileSizeBytes: 2 * 1024 * 1024, // 2 MB
+  bucketName: 'avatars',
+} as const;
+
+export type AvatarMediaConfig = typeof AVATAR_MEDIA_CONFIG;
+

@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { Avatar } from '@/components';
 import { strings } from '@/config';
 import { useTheme } from '@/theme';
 import { GetPlaceReviewsResult } from '@/types/database';
@@ -152,18 +153,26 @@ export const ReplySheet = memo(function ReplySheet({
                 ]}
               >
                 <View style={styles.quoteHeaderRow}>
-                  <Text
-                    style={[
-                      styles.quoteAuthor,
-                      {
-                        color: colors.text,
-                        fontFamily: typography.fontFamily.semiBold,
-                        fontSize: typography.sizes.xs,
-                      },
-                    ]}
-                  >
-                    @{review.username}
-                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <Avatar
+                      url={review.avatar_url}
+                      name={review.display_name || review.username}
+                      size="sm"
+                      style={{ marginRight: spacing.xs }}
+                    />
+                    <Text
+                      style={[
+                        styles.quoteAuthor,
+                        {
+                          color: colors.text,
+                          fontFamily: typography.fontFamily.semiBold,
+                          fontSize: typography.sizes.xs,
+                        },
+                      ]}
+                    >
+                      @{review.username}
+                    </Text>
+                  </View>
                   <View style={styles.quoteRating}>
                     <MaterialCommunityIcons
                       name="star"

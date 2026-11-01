@@ -29,6 +29,9 @@ Execute the SQL files in `supabase/migrations/` in the following numerical order
 | **15** | [`015_fix_admin_pending_places.sql`](./migrations/015_fix_admin_pending_places.sql) | PostGIS schema qualification fix: recreates `admin_list_pending_places()` with `::public.geometry` casts so that type resolution succeeds under `set search_path = ''`. |
 | **16** | [`016_fix_admin_coalesce.sql`](./migrations/016_fix_admin_coalesce.sql)             | SQL syntax constructs fix: removes invalid schema qualification from `coalesce()`, `nullif()`, `greatest()`, `least()`, `btrim()`, and `char_length()` in `validate_place_edit()` and `limit_place_dishes()`, and redeploys verified admin review functions (`admin_review_place`, `admin_review_claim`, `admin_set_verified`). |
 | **17** | [`017_owner_places_suggestions_hours.sql`](./migrations/017_owner_places_suggestions_hours.sql) | Owner places, user suggestions & opening hours: enforces owner-only adding/claiming via `is_owner_account()`, locks `profiles.account_type`, auto-links `owner_id = created_by` on approval in `admin_review_place()`, adds `place_suggestions` table with 5/day rate limit and admin review RPCs, validates opening hours format in `places.timings`, and upgrades `submit_place()` to store `p_timings`. |
+| **18** | [`018_profile_settings_delete_account.sql`](./migrations/018_profile_settings_delete_account.sql) | Profile settings & account deletion: public `avatars` bucket (2 MB, jpeg/png/webp) + user folder RLS, `validate_profile_avatar()` trigger, `normalize_profile()` trigger (trims text, lowercases username, stores null for empty bio), and security definer `delete_my_account(p_confirm)` RPC with cascade tracking and audit logging. |
+| **19** | [`019_fix_nested_validation.sql`](./migrations/019_fix_nested_validation.sql)       | Nested trigger bypass & field-level validation: fixes account deletion cascades and follow count updates across `places`, `profiles`, and `reviews`. Enforces rule: "Validation triggers must skip nested trigger calls (pg_trigger_depth() > 1) and only validate fields that changed." |
+
 
 ---
 
@@ -582,6 +585,86 @@ Migration `017` introduces owner-only restrictions, place suggestions for normal
    - `public.validate_place_timings() returns trigger`: Applied BEFORE INSERT OR UPDATE on `public.places`.
    - `public.submit_place()`: Recreated with new parameter `p_timings jsonb default null`, storing opening hours directly on place creation.
 
+---
+
+## 👤 Profile Settings & Account Deletion (`018_profile_settings_delete_account.sql`)
+
+Migration `018` introduces profile photo storage, text normalization, and account deletion functionality.
+
+### Key Components
+
+1. **Avatar Storage**:
+   - Bucket `avatars`: Public bucket with a 2 MB file size limit and strict MIME types (`image/jpeg`, `image/png`, `image/webp`).
+   - Policies `avatars_insert_own` and `avatars_delete_own`: Scoped to the authenticated user's dedicated folder `((storage.foldername(name))[1] = auth.uid()::text)`. No client update or list policies.
+
+2. **Avatar URL Validation**:
+   - `public.validate_profile_avatar() returns trigger`: Applied BEFORE INSERT OR UPDATE on `public.profiles` (`validate_profile_avatar_trigger`). Bypassed for admins, Dashboard, and `service_role`. Ensures `avatar_url` is null or points to an authenticated Fudo avatar upload (`https://` URL containing `/storage/v1/object/public/avatars/<user_id>/`).
+
+3. **Profile Text Normalization**:
+   - `public.normalize_profile() returns trigger`: Applied BEFORE INSERT OR UPDATE on `public.profiles` (`normalize_profile_trigger`). Trims `display_name` and `bio`, converts empty `bio` to `NULL`, and lowercases the `username`.
+
+4. **Account Deletion RPC**:
+   - `public.delete_my_account(p_confirm text) returns void`: Security definer function allowing authenticated users to delete their own account.
+     - Validates that caller is authenticated (`28000: 'Not signed in'`).
+     - Requires exact confirmation string `p_confirm = 'DELETE'` (`'Type DELETE to confirm'`).
+     - Rejects admin accounts (`'Admin accounts cannot be deleted from the app'`).
+     - Logs the deletion event in `public.admin_actions` with `action = 'account_deleted'`, `target_type = 'user'`, `target_id = auth.uid()`, and `admin_id = auth.uid()` without personal data.
+     - Deletes the caller's row from `auth.users`, cascading deletions to `public.profiles` and dependent tables (`reviews`, `review_replies`, `favourites`, `follows`, `place_claims`, `place_suggestions`), while food places remain in the directory with `owner_id` and `created_by` set to `NULL`.
+     - *Storage note*: Uploaded storage files remain as orphans in the user's bucket folder and can be pruned by an asynchronous cleanup job.
+
+---
+
+## 🛡️ Nested Trigger Bypass & Field-Level Validation (`019_fix_nested_validation.sql`)
+
+Migration `019` resolves cascading failure bugs during account deletion (`delete_my_account`), place rating recalculation (`update_place_rating`), and social interactions (`update_follow_counts`).
+
+### Core Architectural Rule
+
+> **Rule**: "Validation triggers must skip nested trigger calls (`pg_trigger_depth() > 1`) and only validate fields that changed."
+
+### The Bug Class Resolved
+
+1. **Account Deletion Cascade (`delete_my_account`)**:
+   - Deleting an account cascades to `reviews`. The trigger `update_place_rating_trigger` (security definer) fires `AFTER DELETE ON reviews` and updates `public.places` (`rating_avg`, `rating_count`, `updated_at`).
+   - Prior to migration 019, `validate_place_cover()` ran on this place update and verified that the place's `cover_url` matched `/storage/v1/object/public/place-media/<auth.uid()>/`. Because `auth.uid()` was the deleted user (not the place owner who originally uploaded the cover), it raised `'Place photos must be uploaded through Fudo'` and aborted the account deletion.
+   - Foreign key cascade `ON DELETE SET NULL` on `places.owner_id` and `places.created_by` similarly fired `BEFORE UPDATE` triggers on `places`.
+
+2. **Follow Count Updates (`update_follow_counts`)**:
+   - Following or unfollowing a user (or cascade-deleting follows) triggers `update_follow_counts()`, updating `followers_count` on the other user's `public.profiles` row.
+   - Prior to migration 019, `validate_profile_avatar()` ran on that row update and checked whether `avatar_url` matched `auth.uid()`. Since `auth.uid()` was the follower and not the profile owner, it raised `'Profile photos must be uploaded through Fudo'` and aborted the follow operation.
+
+### Trigger Functions Recreated in 019
+
+All trigger functions skip nested triggers when `pg_trigger_depth() > 1` and only validate fields when `tg_op = 'INSERT'` or when the respective column has changed:
+
+1. **`public.validate_place_cover()`** (BEFORE INSERT OR UPDATE on `public.places`):
+   - Bypassed for SQL Editor/Dashboard, `service_role`, and admins.
+   - Skips when `pg_trigger_depth() > 1`.
+   - Validates `cover_url` only when `tg_op = 'INSERT' or new.cover_url is distinct from old.cover_url`.
+
+2. **`public.validate_profile_avatar()`** (BEFORE INSERT OR UPDATE on `public.profiles`):
+   - Bypassed for SQL Editor/Dashboard, `service_role`, and admins.
+   - Skips when `pg_trigger_depth() > 1`.
+   - Validates `avatar_url` only when `tg_op = 'INSERT' or new.avatar_url is distinct from old.avatar_url`.
+
+3. **`public.validate_place_timings()`** (BEFORE INSERT OR UPDATE on `public.places`):
+   - Bypassed for SQL Editor/Dashboard, `service_role`, and admins.
+   - Skips when `pg_trigger_depth() > 1`.
+   - Validates `timings` only when `tg_op = 'INSERT' or new.timings is distinct from old.timings`.
+
+4. **`public.validate_place_edit()`** (BEFORE UPDATE on `public.places`):
+   - Bypassed for SQL Editor/Dashboard, `service_role`, and admins.
+   - Skips when `pg_trigger_depth() > 1`.
+   - Validates `name`, `description`, `address`, and `place_type` only when the respective column changed.
+
+5. **Audited Triggers Updated with the Same Rules**:
+   - `public.protect_account_type()` (public.profiles): Skips when `pg_trigger_depth() > 1`.
+   - `public.normalize_profile()` (public.profiles): Skips when `pg_trigger_depth() > 1`; normalizes `username`, `display_name`, and `bio` only when changed.
+   - `public.validate_review_media()` (public.reviews): Adds admin bypass, skips `pg_trigger_depth() > 1`, and validates `media_urls` only when inserting or when `media_urls` changed.
+   - `public.normalize_review()` (public.reviews): Skips when `pg_trigger_depth() > 1`; trims `body` only when changed.
+   - `public.prevent_review_key_changes()` (public.reviews): Skips when `pg_trigger_depth() > 1`.
+   - `public.require_owner_account()` (public.places & public.place_claims): Skips when `pg_trigger_depth() > 1`.
+   - `public.limit_place_submissions()` (public.places): Skips when `pg_trigger_depth() > 1`.
 
 ---
 

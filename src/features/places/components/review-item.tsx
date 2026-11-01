@@ -1,7 +1,7 @@
 import React, { memo, useMemo, useState } from 'react';
 import { ScrollView, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
-import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
+import { Avatar } from '@/components';
 import { strings } from '@/config';
 import { PhotoThumbnail, PhotoViewer } from '@/features/reviews';
 import { useTheme } from '@/theme';
@@ -28,13 +28,6 @@ function formatReviewDate(dateString: string): string {
   }
 }
 
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/);
-  if (parts.length === 0 || !parts[0]) return '?';
-  if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase();
-  return (parts[0][0] + parts[1][0]).toUpperCase();
-}
-
 export const ReviewItem = memo(function ReviewItem({
   review,
   isMyReview,
@@ -49,7 +42,6 @@ export const ReviewItem = memo(function ReviewItem({
   );
 
   const displayName = review.display_name?.trim() || review.username;
-  const initials = getInitials(displayName);
 
   const hasSubScores =
     review.taste !== null || review.value !== null || review.hygiene !== null;
@@ -73,40 +65,13 @@ export const ReviewItem = memo(function ReviewItem({
     >
       {/* Reviewer Header Row */}
       <View style={styles.headerRow}>
-        {/* Avatar or Initials */}
-        <View
-          style={[
-            styles.avatarContainer,
-            {
-              borderRadius: radius.full,
-              backgroundColor: colors.surfaceSubtle,
-              borderColor: colors.border,
-            },
-          ]}
-        >
-          {review.avatar_url ? (
-            <Image
-              source={{ uri: review.avatar_url }}
-              style={[styles.avatarImage, { borderRadius: radius.full }]}
-              contentFit="cover"
-              transition={200}
-              accessibilityLabel={`${displayName} avatar`}
-            />
-          ) : (
-            <Text
-              style={[
-                styles.initialsText,
-                {
-                  color: colors.primary,
-                  fontFamily: typography.fontFamily.bold,
-                  fontSize: typography.sizes.xs,
-                },
-              ]}
-            >
-              {initials}
-            </Text>
-          )}
-        </View>
+        <Avatar
+          url={review.avatar_url}
+          name={displayName}
+          size="sm"
+          accessibilityLabel={`${displayName} avatar`}
+        />
+
 
         {/* User Info */}
         <View style={[styles.userInfo, { marginLeft: spacing.sm }]}>
@@ -371,10 +336,9 @@ export const ReviewItem = memo(function ReviewItem({
         >
           <View style={styles.ownerReplyHeader}>
             <View style={styles.ownerBadgeRow}>
-              <Ionicons
-                name="chatbubble-ellipses-outline"
-                size={14}
-                color={colors.primary}
+              <Avatar
+                name={strings.place.ownerReply}
+                size={18}
                 style={{ marginRight: spacing.xs }}
               />
               <Text

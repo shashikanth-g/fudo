@@ -50,3 +50,7 @@ These rules must be followed across all tasks and development workflows in this 
 
 10. **SQL Syntax Constructs vs Schema Qualification**
     - Never schema-qualify SQL constructs such as coalesce, nullif, greatest, least. Always schema-qualify tables and extension objects (public.ST_Y, ::public.geometry) in functions with an empty search_path.
+
+11. **Nested Trigger and Field Validation Rule**
+    - Validation triggers must skip nested trigger calls (pg_trigger_depth() > 1) and only validate fields that changed.
+

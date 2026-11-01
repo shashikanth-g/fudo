@@ -1,7 +1,7 @@
 import { Alert, Image as RNImage, Linking } from 'react-native';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
-import { PLACE_MEDIA_CONFIG, REVIEW_MEDIA_CONFIG, strings } from '@/config';
+import { AVATAR_MEDIA_CONFIG, PLACE_MEDIA_CONFIG, REVIEW_MEDIA_CONFIG, strings } from '@/config';
 import { supabase } from '@/lib/supabase';
 
 /**
@@ -56,6 +56,46 @@ export async function pickImages(maxCount: number): Promise<string[]> {
 }
 
 /**
+ * Picks a single image from the media library with square aspect ratio.
+ * Handles permission denial with an alert and an "Open settings" action.
+ */
+export async function pickSingleImage(): Promise<string | null> {
+  const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+  if (!permission.granted) {
+    Alert.alert(
+      strings.reviews.photoPermissionTitle,
+      strings.reviews.photoPermissionMessage,
+      [
+        { text: strings.common.cancel, style: 'cancel' },
+        {
+          text: strings.reviews.openSettings,
+          onPress: () => {
+            void Linking.openSettings();
+          },
+        },
+      ]
+    );
+    return null;
+  }
+
+  const result = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ['images'],
+    allowsMultipleSelection: false,
+    allowsEditing: true,
+    aspect: [1, 1],
+    exif: false,
+    quality: 1,
+  });
+
+  if (result.canceled || !result.assets || result.assets.length === 0) {
+    return null;
+  }
+
+  return result.assets[0].uri;
+}
+
+/**
  * Captures a photo using the device camera with exif: false.
  * Handles permission denial with an alert and an "Open settings" action.
  */
@@ -81,6 +121,8 @@ export async function takePhoto(): Promise<string | null> {
 
   const result = await ImagePicker.launchCameraAsync({
     mediaTypes: ['images'],
+    allowsEditing: true,
+    aspect: [1, 1],
     exif: false,
     quality: 1,
   });
@@ -92,13 +134,22 @@ export async function takePhoto(): Promise<string | null> {
   return result.assets[0].uri;
 }
 
+export interface ProcessImageOptions {
+  maxDimensionPx?: number;
+  jpegQuality?: number;
+}
+
 /**
- * Resizes the image so the longest side is at most 1600 px and re-encodes as JPEG at quality 0.7.
+ * Resizes the image and re-encodes as JPEG.
  * Converts iPhone HEIC photos and drops metadata such as GPS.
  */
 export async function processImage(
-  uri: string
+  uri: string,
+  options?: ProcessImageOptions
 ): Promise<{ uri: string; width: number; height: number }> {
+  const maxDim = options?.maxDimensionPx ?? REVIEW_MEDIA_CONFIG.maxDimensionPx;
+  const quality = options?.jpegQuality ?? REVIEW_MEDIA_CONFIG.jpegQuality;
+
   // Attempt to measure original dimensions
   const dimensions = await new Promise<{ width: number; height: number } | null>(
     resolve => {
@@ -111,7 +162,6 @@ export async function processImage(
   );
 
   const actions: ImageManipulator.Action[] = [];
-  const maxDim = REVIEW_MEDIA_CONFIG.maxDimensionPx;
 
   if (dimensions) {
     const { width, height } = dimensions;
@@ -130,7 +180,7 @@ export async function processImage(
     uri,
     actions,
     {
-      compress: REVIEW_MEDIA_CONFIG.jpegQuality,
+      compress: quality,
       format: ImageManipulator.SaveFormat.JPEG,
     }
   );
@@ -262,4 +312,71 @@ export async function deletePlaceCover(url: string | null | undefined): Promise<
     // Best-effort: ignore deletion errors
   }
 }
+
+/**
+ * Uploads an avatar image to Supabase storage in the avatars bucket:
+ * 1. Resizes to at most 512 px on longest side, JPEG quality 0.8.
+ * 2. Rejects files over 2 MB after processing.
+ * 3. Uploads to `${userId}/${randomName}.jpg`.
+ * 4. Returns the public URL.
+ */
+export async function uploadAvatarImage(
+  uri: string,
+  userId: string
+): Promise<string> {
+  const processed = await processImage(uri, {
+    maxDimensionPx: AVATAR_MEDIA_CONFIG.maxDimensionPx,
+    jpegQuality: AVATAR_MEDIA_CONFIG.jpegQuality,
+  });
+
+  const response = await fetch(processed.uri);
+  if (!response.ok) {
+    throw new Error(strings.profile.avatar.uploadFailed);
+  }
+
+  const arrayBuffer = await response.arrayBuffer();
+
+  if (arrayBuffer.byteLength > AVATAR_MEDIA_CONFIG.maxFileSizeBytes) {
+    throw new Error(strings.profile.avatar.fileTooLarge);
+  }
+
+  const randomName = generateRandomFileName();
+  const filePath = `${userId}/${randomName}.jpg`;
+
+  const { error: uploadError } = await supabase.storage
+    .from(AVATAR_MEDIA_CONFIG.bucketName)
+    .upload(filePath, arrayBuffer, {
+      contentType: 'image/jpeg',
+      upsert: false,
+    });
+
+  if (uploadError) {
+    throw new Error(uploadError.message || strings.profile.avatar.uploadFailed);
+  }
+
+  const { data: publicUrlData } = supabase.storage
+    .from(AVATAR_MEDIA_CONFIG.bucketName)
+    .getPublicUrl(filePath);
+
+  return publicUrlData.publicUrl;
+}
+
+/**
+ * Removes an avatar image from Supabase storage (best-effort; failures ignored).
+ */
+export async function deleteAvatarImage(url: string | null | undefined): Promise<void> {
+  if (!url) return;
+
+  try {
+    const path = deriveStoragePathFromUrl(url, AVATAR_MEDIA_CONFIG.bucketName);
+    if (path) {
+      await supabase.storage
+        .from(AVATAR_MEDIA_CONFIG.bucketName)
+        .remove([path]);
+    }
+  } catch {
+    // Best-effort: ignore deletion errors
+  }
+}
+
 

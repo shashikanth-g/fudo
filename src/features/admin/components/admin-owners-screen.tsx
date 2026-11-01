@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Button } from '@/components';
+import { Avatar, Button } from '@/components';
 import { strings } from '@/config';
 import { useTheme } from '@/theme';
 import { AdminListOwnersResult } from '@/types/database';
@@ -119,6 +119,11 @@ export function AdminOwnersScreen() {
         ]}
       >
         <View style={styles.cardHeader}>
+          <Avatar
+            name={item.display_name || item.username}
+            size="md"
+            style={{ marginRight: spacing.sm }}
+          />
           <View style={{ flex: 1, marginRight: spacing.sm }}>
             <View style={styles.nameRow}>
               <Text
