@@ -31,6 +31,7 @@ Execute the SQL files in `supabase/migrations/` in the following numerical order
 | **17** | [`017_owner_places_suggestions_hours.sql`](./migrations/017_owner_places_suggestions_hours.sql) | Owner places, user suggestions & opening hours: enforces owner-only adding/claiming via `is_owner_account()`, locks `profiles.account_type`, auto-links `owner_id = created_by` on approval in `admin_review_place()`, adds `place_suggestions` table with 5/day rate limit and admin review RPCs, validates opening hours format in `places.timings`, and upgrades `submit_place()` to store `p_timings`. |
 | **18** | [`018_profile_settings_delete_account.sql`](./migrations/018_profile_settings_delete_account.sql) | Profile settings & account deletion: public `avatars` bucket (2 MB, jpeg/png/webp) + user folder RLS, `validate_profile_avatar()` trigger, `normalize_profile()` trigger (trims text, lowercases username, stores null for empty bio), and security definer `delete_my_account(p_confirm)` RPC with cascade tracking and audit logging. |
 | **19** | [`019_fix_nested_validation.sql`](./migrations/019_fix_nested_validation.sql)       | Nested trigger bypass & field-level validation: fixes account deletion cascades and follow count updates across `places`, `profiles`, and `reviews`. Enforces rule: "Validation triggers must skip nested trigger calls (pg_trigger_depth() > 1) and only validate fields that changed." |
+| **20** | [`020_posts.sql`](./migrations/020_posts.sql)                                       | Community posts (photos & videos) for food places: public `post-media` bucket (25 MB limit for videos & photos; JPEG, PNG, WebP, MP4, QuickTime), table `public.posts` (1-5 photos or 1 video with thumbnail), RLS policies, daily 10-post rate limiting, text normalization, column immutability, and media URL validation. |
 
 
 ---
@@ -665,6 +666,50 @@ All trigger functions skip nested triggers when `pg_trigger_depth() > 1` and onl
    - `public.prevent_review_key_changes()` (public.reviews): Skips when `pg_trigger_depth() > 1`.
    - `public.require_owner_account()` (public.places & public.place_claims): Skips when `pg_trigger_depth() > 1`.
    - `public.limit_place_submissions()` (public.places): Skips when `pg_trigger_depth() > 1`.
+
+---
+
+## 📸 Community Posts & 25 MB Media Storage (`020_posts.sql`)
+
+Migration `020_posts.sql` introduces place-linked community posts with photo albums (1-5 images) and short food videos (1 video with required cover thumbnail).
+
+### 1. Storage: Bucket `'post-media'` & 25 MB Limit
+- **Bucket Configuration**:
+  - `id`: `'post-media'`, public: `true`.
+  - `file_size_limit`: `26214400` bytes (25 MB) to accommodate short food videos and high-res photography.
+  - `allowed_mime_types`: `array['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime']`.
+- **Storage Policies on `storage.objects`**:
+  - `post_media_insert_own`: Authenticated users can insert objects only into their dedicated user folder: `(storage.foldername(name))[1] = auth.uid()::text`.
+  - `post_media_delete_own`: Authenticated users can delete objects only from their dedicated user folder.
+  - No client update or anonymous list policies.
+
+### 2. Table: `public.posts`
+- **Columns**: `id` (uuid pk), `user_id` (fk profiles cascade), `place_id` (fk places cascade), `media_type` ('photo' | 'video'), `media_urls` (text[]), `thumbnail_url` (text), `caption` (text, <= 300 chars), `dish_name` (text, <= 60 chars), `like_count` (int, default 0), `comment_count` (int, default 0), `status` ('active' | 'hidden' | 'removed'), `created_at`, `updated_at`.
+- **Constraint**: `chk_post_media_counts`:
+  - For `media_type = 'photo'`: `cardinality(media_urls)` must be between 1 and 5.
+  - For `media_type = 'video'`: `cardinality(media_urls)` must be exactly 1.
+- **Indexes**:
+  - `idx_posts_active_created`: `(created_at desc) where status = 'active'` for feed queries.
+  - `idx_posts_place_created`: `(place_id, created_at desc)` for place profile post streams.
+  - `idx_posts_user_created`: `(user_id, created_at desc)` for user profile post grids and rate-limit lookups.
+  - `idx_posts_dish_name_trgm`: Trigram GIN index on `lower(dish_name)` for culinary search.
+
+### 3. RLS Policies & Least-Privilege Grants
+- **Select**: Visible if `status = 'active'`, author is current user (`user_id = auth.uid()`), or user is admin (`public.is_admin()`).
+- **Insert**: Authenticated users only, with `user_id = auth.uid()` and `status = 'active'`.
+- **Update**: Restricted to own posts (`user_id = auth.uid()`) or admin.
+- **Delete**: Restricted to own posts or admin.
+- **Grants**: `select` granted to `anon, authenticated`; `insert, update, delete` granted to `authenticated`.
+
+### 4. Safety & Validation Triggers (Security Invoker, `search_path = ''`)
+All triggers follow the 3 safety rules: (a) skip for dashboard, `service_role`, or admin, (b) skip when `pg_trigger_depth() > 1`, and (c) only process/validate affected fields:
+1. **`normalize_post_trigger`**: Trims `caption`, `dish_name`, and empty `thumbnail_url`, storing `null` for empty strings.
+2. **`protect_post_columns_trigger`**: Prevents non-admins from altering immutable fields on update (`id`, `user_id`, `place_id`, `media_type`, `media_urls`, `thumbnail_url`, `like_count`, `comment_count`, `status`, `created_at`). Only `caption` and `dish_name` may be edited.
+3. **`check_post_place_trigger`**: Verifies `place_id` points to an existing `places` record with `status = 'approved'`. Raises `'You can only post about approved places'`.
+4. **`limit_posts_per_day_trigger`**: Limits each user to at most 10 posts per 24 hours. Raises `'Daily post limit reached'`.
+5. **`validate_post_media_trigger`**:
+   - Enforces that video posts have a `thumbnail_url` and photo posts have none.
+   - Enforces that every URL in `media_urls` and `thumbnail_url` starts with `https://` and contains `/storage/v1/object/public/post-media/<user_id>/`. Raises `'Post media must be uploaded through Fudo'`.
 
 ---
 

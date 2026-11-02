@@ -589,6 +589,51 @@ export interface DeleteMyAccountParams {
   p_confirm: string;
 }
 
+/**
+ * 020_posts.sql Types
+ */
 
+export type PostMediaType = 'photo' | 'video';
 
+export type PostStatus = 'active' | 'hidden' | 'removed';
+
+export interface Post {
+  id: string;
+  user_id: string;
+  place_id: string;
+  media_type: PostMediaType;
+  media_urls: string[];
+  thumbnail_url: string | null;
+  caption: string | null;
+  dish_name: string | null;
+  like_count: number;
+  comment_count: number;
+  status: PostStatus;
+  created_at: string;
+  updated_at: string;
+}
+
+export type PostRow = Post;
+
+export interface PostInsert {
+  id?: string;
+  user_id?: string;
+  place_id: string;
+  media_type: PostMediaType;
+  media_urls: string[];
+  thumbnail_url?: string | null;
+  caption?: string | null;
+  dish_name?: string | null;
+  like_count?: number;
+  comment_count?: number;
+  status?: PostStatus;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface PostsTable {
+  Row: Post;
+  Insert: PostInsert;
+  Update: Partial<PostInsert>;
+}
 
