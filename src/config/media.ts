@@ -40,3 +40,25 @@ export const AVATAR_MEDIA_CONFIG = {
 
 export type AvatarMediaConfig = typeof AVATAR_MEDIA_CONFIG;
 
+/**
+ * Configuration and constraints for post media handling.
+ * Limits: max 5 photos or 1 video (up to 30s and 25 MB),
+ * photo max 1600 px at quality 0.7, thumbnail max 720 px at quality 0.7,
+ * caption max 300 chars, dish name max 60 chars.
+ */
+export const POST_MEDIA_CONFIG = {
+  bucketName: 'post-media',
+  maxPhotos: 5,
+  maxVideoCount: 1,
+  videoMaxDurationSeconds: 30,
+  videoMaxFileSizeBytes: 26214400, // 25 MB
+  photoMaxDimensionPx: 1600,
+  photoJpegQuality: 0.7,
+  thumbnailMaxDimensionPx: 720,
+  thumbnailJpegQuality: 0.7,
+  captionMaxLength: 300,
+  dishNameMaxLength: 60,
+} as const;
+
+export type PostMediaConfig = typeof POST_MEDIA_CONFIG;
+

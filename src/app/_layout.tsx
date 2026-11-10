@@ -76,6 +76,11 @@ function RootNavigation({ fontsLoaded }: { fontsLoaded: boolean }) {
           name="place/[id]/claim"
           options={{ presentation: 'modal', headerShown: false }}
         />
+        <Stack.Screen
+          name="create-post/index"
+          options={{ presentation: 'modal', headerShown: false }}
+        />
+        <Stack.Screen name="post/[id]" options={{ headerShown: false }} />
         <Stack.Screen name="add-place/index" options={{ headerShown: false }} />
         <Stack.Screen name="my-places" options={{ headerShown: false }} />
         <Stack.Screen name="suggest-place" options={{ headerShown: false }} />

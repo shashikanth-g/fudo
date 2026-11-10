@@ -1,7 +1,15 @@
 import { Alert, Image as RNImage, Linking } from 'react-native';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
-import { AVATAR_MEDIA_CONFIG, PLACE_MEDIA_CONFIG, REVIEW_MEDIA_CONFIG, strings } from '@/config';
+import { createVideoPlayer } from 'expo-video';
+import {
+  AVATAR_MEDIA_CONFIG,
+  PLACE_MEDIA_CONFIG,
+  POST_MEDIA_CONFIG,
+  REVIEW_MEDIA_CONFIG,
+  strings,
+} from '@/config';
 import { supabase } from '@/lib/supabase';
 
 /**
@@ -373,6 +381,242 @@ export async function deleteAvatarImage(url: string | null | undefined): Promise
       await supabase.storage
         .from(AVATAR_MEDIA_CONFIG.bucketName)
         .remove([path]);
+    }
+  } catch {
+    // Best-effort: ignore deletion errors
+  }
+}
+
+export interface UploadProgressData {
+  bytesSent: number;
+  totalBytes: number;
+  percent: number;
+}
+
+export type UploadProgressCallback = (data: UploadProgressData) => void;
+
+/**
+ * Streams a local file straight from disk to Supabase storage using a signed upload URL.
+ * NEVER reads the file into JavaScript memory (no fetch.blob() or arrayBuffer()).
+ * Supports progress reporting and a 120-second timeout.
+ */
+export async function uploadFileStraightFromDisk({
+  bucketName,
+  filePath,
+  localUri,
+  contentType,
+  onProgress,
+  timeoutMs = 120000,
+}: {
+  bucketName: string;
+  filePath: string;
+  localUri: string;
+  contentType: string;
+  onProgress?: UploadProgressCallback;
+  timeoutMs?: number;
+}): Promise<string> {
+  // 1. Create signed upload URL
+  const { data: signedData, error: signedError } = await supabase.storage
+    .from(bucketName)
+    .createSignedUploadUrl(filePath);
+
+  if (signedError || !signedData?.signedUrl) {
+    if (__DEV__) {
+      console.warn('[uploadFileStraightFromDisk] createSignedUploadUrl error:', signedError);
+    }
+    const msg = signedError?.message || strings.posts.errors.uploadFailed;
+    throw new Error(msg);
+  }
+
+  // 2. Set up native upload task with progress tracking
+  const uploadTask = FileSystem.createUploadTask(
+    signedData.signedUrl,
+    localUri,
+    {
+      httpMethod: 'PUT',
+      uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
+      headers: {
+        'Content-Type': contentType,
+        ...(process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY
+          ? { apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY }
+          : {}),
+      },
+    },
+    (data) => {
+      if (data.totalBytesExpectedToSend > 0) {
+        const percent = Math.min(
+          100,
+          Math.max(
+            0,
+            Math.round((data.totalBytesSent / data.totalBytesExpectedToSend) * 100)
+          )
+        );
+        onProgress?.({
+          bytesSent: data.totalBytesSent,
+          totalBytes: data.totalBytesExpectedToSend,
+          percent,
+        });
+      }
+    }
+  );
+
+  // 3. 120-second timeout
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      void uploadTask.cancelAsync();
+      reject(new Error(strings.posts.errors.uploadTimeout));
+    }, timeoutMs);
+  });
+
+  try {
+    const result = await Promise.race([uploadTask.uploadAsync(), timeoutPromise]);
+    if (timer) clearTimeout(timer);
+
+    if (!result) {
+      throw new Error(strings.posts.errors.uploadFailed);
+    }
+
+    if (result.status >= 200 && result.status < 300) {
+      const { data: publicUrlData } = supabase.storage
+        .from(bucketName)
+        .getPublicUrl(filePath);
+      return publicUrlData.publicUrl;
+    }
+
+    if (__DEV__) {
+      console.warn(
+        `[uploadFileStraightFromDisk] HTTP status ${result.status}:`,
+        result.body
+      );
+    }
+
+    if (result.status === 413) {
+      throw new Error(strings.posts.errors.uploadTooLarge);
+    }
+    if (result.status === 401 || result.status === 403) {
+      throw new Error(strings.posts.errors.uploadUnauthorized);
+    }
+    if (result.status >= 500 && result.status < 600) {
+      throw new Error(strings.posts.errors.uploadServerError);
+    }
+
+    throw new Error(strings.posts.errors.uploadFailed);
+  } catch (err: unknown) {
+    if (timer) clearTimeout(timer);
+    if (__DEV__) {
+      console.warn('[uploadFileStraightFromDisk] Upload failed:', err);
+    }
+    if (err instanceof Error) {
+      throw err;
+    }
+    throw new Error(strings.posts.errors.uploadFailed);
+  }
+}
+
+/**
+ * Uploads a post photo to Supabase storage in the post-media bucket.
+ * Resizes longest side <= 1600 px at JPEG quality 0.7.
+ * Streams the processed file directly from disk via signed upload URL.
+ */
+export async function uploadPostPhoto(
+  uri: string,
+  userId: string,
+  onProgress?: UploadProgressCallback
+): Promise<string> {
+  const processed = await processImage(uri, {
+    maxDimensionPx: POST_MEDIA_CONFIG.photoMaxDimensionPx,
+    jpegQuality: POST_MEDIA_CONFIG.photoJpegQuality,
+  });
+
+  const randomName = generateRandomFileName();
+  const filePath = `${userId}/${randomName}.jpg`;
+
+  return await uploadFileStraightFromDisk({
+    bucketName: POST_MEDIA_CONFIG.bucketName,
+    filePath,
+    localUri: processed.uri,
+    contentType: 'image/jpeg',
+    onProgress,
+  });
+}
+
+/**
+ * Uploads a post video to Supabase storage in the post-media bucket.
+ * Streams directly from disk via signed URL without loading into JS memory.
+ */
+export async function uploadPostVideo(
+  uri: string,
+  userId: string,
+  mimeType?: string,
+  onProgress?: UploadProgressCallback,
+  timeoutMs?: number
+): Promise<string> {
+  const isQuickTime =
+    mimeType === 'video/quicktime' || uri.toLowerCase().endsWith('.mov');
+  const ext = isQuickTime ? '.mov' : '.mp4';
+  const contentType = isQuickTime ? 'video/quicktime' : 'video/mp4';
+
+  const randomName = generateRandomFileName();
+  const filePath = `${userId}/${randomName}${ext}`;
+
+  return await uploadFileStraightFromDisk({
+    bucketName: POST_MEDIA_CONFIG.bucketName,
+    filePath,
+    localUri: uri,
+    contentType,
+    onProgress,
+    timeoutMs,
+  });
+}
+
+/**
+ * Produces a video thumbnail with expo-video's generateThumbnailsAsync on the player,
+ * then processes it to 720 px at quality 0.7, uploaded like a photo.
+ */
+export async function makeVideoThumbnail(
+  videoUri: string,
+  userId?: string
+): Promise<string> {
+  const player = createVideoPlayer(videoUri);
+  const thumbnails = await player.generateThumbnailsAsync([0], {
+    maxWidth: POST_MEDIA_CONFIG.thumbnailMaxDimensionPx,
+    maxHeight: POST_MEDIA_CONFIG.thumbnailMaxDimensionPx,
+  });
+
+  if (!thumbnails || thumbnails.length === 0) {
+    throw new Error(strings.posts.errors.uploadFailed);
+  }
+
+  const thumb = thumbnails[0];
+  const context = ImageManipulator.ImageManipulator.manipulate(thumb);
+  const imageRef = await context.renderAsync();
+  const saved = await imageRef.saveAsync({
+    compress: POST_MEDIA_CONFIG.thumbnailJpegQuality,
+    format: ImageManipulator.SaveFormat.JPEG,
+  });
+
+  if (userId) {
+    return await uploadPostPhoto(saved.uri, userId);
+  }
+  return saved.uri;
+}
+
+/**
+ * Removes post media files from Supabase storage (best-effort; failures ignored).
+ */
+export async function deletePostFiles(urls: string[]): Promise<void> {
+  if (!urls || urls.length === 0) return;
+
+  try {
+    const paths = urls
+      .map(url => deriveStoragePathFromUrl(url, POST_MEDIA_CONFIG.bucketName))
+      .filter((path): path is string => Boolean(path));
+
+    if (paths.length > 0) {
+      await supabase.storage
+        .from(POST_MEDIA_CONFIG.bucketName)
+        .remove(paths);
     }
   } catch {
     // Best-effort: ignore deletion errors

@@ -2,10 +2,13 @@ import React from 'react';
 import {
   ActivityIndicator,
   Alert,
+  FlatList,
   Platform,
+  RefreshControl,
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { Href, useRouter } from 'expo-router';
@@ -15,20 +18,78 @@ import { strings } from '@/config';
 import { useIsAdmin } from '@/features/admin';
 import { useProfile, useSession } from '@/features/auth';
 import { useMyOwnedPlaces } from '@/features/owner';
+import {
+  PostGridItem,
+  PostWithPlace,
+  useMyPostCount,
+  useMyPosts,
+} from '@/features/posts';
 import { useTheme } from '@/theme';
 
 export function ProfileScreen() {
   const router = useRouter();
+  const { width: windowWidth } = useWindowDimensions();
   const { logOut } = useSession();
   const { data: profile, isLoading, isError, refetch } = useProfile();
   const { isAdmin, refetch: refetchIsAdmin } = useIsAdmin();
   const { data: ownedPlaces = [], refetch: refetchOwnedPlaces } = useMyOwnedPlaces();
+  const { data: postCount, refetch: refetchPostCount } = useMyPostCount();
+  const {
+    data: postsData,
+    isLoading: isPostsLoading,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+    refetch: refetchPosts,
+  } = useMyPosts();
   const { colors, spacing, radius, typography } = useTheme();
+
+  const [refreshing, setRefreshing] = React.useState(false);
 
   React.useEffect(() => {
     refetchIsAdmin();
     refetchOwnedPlaces();
-  }, [refetchIsAdmin, refetchOwnedPlaces]);
+    refetchPostCount();
+    refetchPosts();
+  }, [refetchIsAdmin, refetchOwnedPlaces, refetchPostCount, refetchPosts]);
+
+  const handleRefresh = React.useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        refetch(),
+        refetchIsAdmin(),
+        refetchOwnedPlaces(),
+        refetchPosts(),
+        refetchPostCount(),
+      ]);
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refetch, refetchIsAdmin, refetchOwnedPlaces, refetchPosts, refetchPostCount]);
+
+  const posts = React.useMemo(() => {
+    return postsData?.pages.flatMap((page) => page) ?? [];
+  }, [postsData]);
+
+  const cellSize = windowWidth / 3;
+
+  const handlePostPress = React.useCallback(
+    (post: PostWithPlace) => {
+      router.push(`/post/${post.id}` as Href);
+    },
+    [router]
+  );
+
+  const handleCreatePost = React.useCallback(() => {
+    router.push('/create-post' as Href);
+  }, [router]);
+
+  const handleEndReached = React.useCallback(() => {
+    if (hasNextPage && !isFetchingNextPage) {
+      void fetchNextPage();
+    }
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
   const handleLogOut = () => {
     const title = strings.profile.logOutDialog.title;
@@ -52,7 +113,6 @@ export function ProfileScreen() {
       ]);
     }
   };
-
 
   if (isLoading) {
     return (
@@ -107,441 +167,413 @@ export function ProfileScreen() {
     ? strings.profile.accountTypes.owner
     : strings.profile.accountTypes.user;
 
-  return (
-    <ScreenContainer contentContainerStyle={styles.container}>
-      {/* Profile Header */}
-      <View style={styles.profileHeader}>
-        <Avatar
-          url={profile.avatar_url}
-          name={profile.display_name || profile.username}
-          size="lg"
-          style={{ marginBottom: spacing.sm }}
-        />
+  const renderHeader = () => (
+    <View>
+      <View style={{ paddingHorizontal: spacing.xl }}>
+        {/* Profile Header */}
+        <View style={styles.profileHeader}>
+          <Avatar
+            url={profile.avatar_url}
+            name={profile.display_name || profile.username}
+            size="lg"
+            style={{ marginBottom: spacing.sm }}
+          />
 
-        <View style={styles.nameRow}>
-          <Text
-            style={[
-              styles.displayName,
-              {
-                color: colors.text,
-                fontFamily: typography.fontFamily.bold,
-                fontSize: typography.sizes.xl,
-              },
-            ]}
-          >
-            {profile.display_name || profile.username}
-          </Text>
-
-          {profile.is_verified ? (
-            <View
-              style={[styles.verifiedBadge, { backgroundColor: colors.success, borderRadius: 10 }]}
+          <View style={styles.nameRow}>
+            <Text
+              style={[
+                styles.displayName,
+                {
+                  color: colors.text,
+                  fontFamily: typography.fontFamily.bold,
+                  fontSize: typography.sizes.xl,
+                },
+              ]}
             >
-              <Ionicons name="checkmark" size={12} color="#FFFFFF" />
-            </View>
-          ) : null}
-        </View>
+              {profile.display_name || profile.username}
+            </Text>
 
-        <Text
-          style={[
-            styles.username,
-            {
-              color: colors.textMuted,
-              fontFamily: typography.fontFamily.regular,
-              fontSize: typography.sizes.sm,
-              marginTop: 2,
-            },
-          ]}
-        >
-          @{profile.username}
-        </Text>
+            {profile.is_verified ? (
+              <View
+                style={[styles.verifiedBadge, { backgroundColor: colors.success, borderRadius: 10 }]}
+              >
+                <Ionicons name="checkmark" size={12} color="#FFFFFF" />
+              </View>
+            ) : null}
+          </View>
 
-        <View
-          style={[
-            styles.rolePill,
-            {
-              backgroundColor: colors.surfaceSubtle,
-              borderColor: colors.border,
-              borderRadius: radius.sm,
-              paddingHorizontal: spacing.sm + 2,
-              paddingVertical: spacing.xs,
-              marginTop: spacing.sm,
-            },
-          ]}
-        >
           <Text
             style={[
-              styles.roleText,
-              {
-                color: colors.primary,
-                fontFamily: typography.fontFamily.medium,
-                fontSize: typography.sizes.xs,
-              },
-            ]}
-          >
-            {roleLabel}
-          </Text>
-        </View>
-
-        {profile.bio ? (
-          <Text
-            style={[
-              styles.bio,
-              {
-                color: colors.text,
-                fontFamily: typography.fontFamily.regular,
-                fontSize: typography.sizes.sm,
-                lineHeight: typography.lineHeights.sm,
-                marginTop: spacing.md,
-              },
-            ]}
-          >
-            {profile.bio}
-          </Text>
-        ) : (
-          <Text
-            style={[
-              styles.bioPlaceholder,
+              styles.username,
               {
                 color: colors.textMuted,
                 fontFamily: typography.fontFamily.regular,
                 fontSize: typography.sizes.sm,
+                marginTop: 2,
+              },
+            ]}
+          >
+            @{profile.username}
+          </Text>
+
+          <View
+            style={[
+              styles.rolePill,
+              {
+                backgroundColor: colors.surfaceSubtle,
+                borderColor: colors.border,
+                borderRadius: radius.sm,
+                paddingHorizontal: spacing.sm + 2,
+                paddingVertical: spacing.xs,
                 marginTop: spacing.sm,
               },
             ]}
           >
-            {strings.profile.emptyBio}
-          </Text>
-        )}
-
-        {/* Profile Action Buttons: Edit Profile and Settings */}
-        <View style={[styles.actionButtonsRow, { marginTop: spacing.md, gap: spacing.sm }]}>
-          <TouchableOpacity
-            activeOpacity={0.75}
-            onPress={() => router.push('/edit-profile' as Href)}
-            accessibilityRole="button"
-            accessibilityLabel={strings.profile.editProfileButton}
-            style={[
-              styles.actionButton,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                borderRadius: radius.md,
-                paddingVertical: spacing.xs + 2,
-                paddingHorizontal: spacing.md,
-              },
-            ]}
-          >
-            <Ionicons
-              name="create-outline"
-              size={16}
-              color={colors.text}
-              style={{ marginRight: spacing.xs }}
-            />
             <Text
               style={[
-                styles.actionButtonText,
+                styles.roleText,
                 {
-                  color: colors.text,
-                  fontFamily: typography.fontFamily.semiBold,
-                  fontSize: typography.sizes.sm,
-                },
-              ]}
-            >
-              {strings.profile.editProfileButton}
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            activeOpacity={0.75}
-            onPress={() => router.push('/settings' as Href)}
-            accessibilityRole="button"
-            accessibilityLabel={strings.profile.settingsRow}
-            style={[
-              styles.actionButton,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.border,
-                borderRadius: radius.md,
-                paddingVertical: spacing.xs + 2,
-                paddingHorizontal: spacing.md,
-              },
-            ]}
-          >
-            <Ionicons
-              name="settings-outline"
-              size={16}
-              color={colors.text}
-              style={{ marginRight: spacing.xs }}
-            />
-            <Text
-              style={[
-                styles.actionButtonText,
-                {
-                  color: colors.text,
-                  fontFamily: typography.fontFamily.semiBold,
-                  fontSize: typography.sizes.sm,
-                },
-              ]}
-            >
-              {strings.profile.settingsRow}
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {/* Stats Card */}
-      <View
-        style={[
-          styles.statsCard,
-          {
-            backgroundColor: colors.surface,
-            borderColor: colors.border,
-            borderRadius: radius.md,
-            paddingVertical: spacing.lg,
-            paddingHorizontal: spacing.md,
-            marginTop: spacing.xl,
-          },
-        ]}
-      >
-        <View style={styles.statColumn}>
-          <Text
-            style={[
-              styles.statValue,
-              {
-                color: colors.text,
-                fontFamily: typography.fontFamily.bold,
-                fontSize: typography.sizes.lg,
-              },
-            ]}
-          >
-            0
-          </Text>
-          <Text
-            style={[
-              styles.statLabel,
-              {
-                color: colors.textMuted,
-                fontFamily: typography.fontFamily.regular,
-                fontSize: typography.sizes.xs,
-                marginTop: 2,
-              },
-            ]}
-          >
-            {strings.profile.stats.posts}
-          </Text>
-        </View>
-
-        <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
-
-        <View style={styles.statColumn}>
-          <Text
-            style={[
-              styles.statValue,
-              {
-                color: colors.text,
-                fontFamily: typography.fontFamily.bold,
-                fontSize: typography.sizes.lg,
-              },
-            ]}
-          >
-            {profile.followers_count}
-          </Text>
-          <Text
-            style={[
-              styles.statLabel,
-              {
-                color: colors.textMuted,
-                fontFamily: typography.fontFamily.regular,
-                fontSize: typography.sizes.xs,
-                marginTop: 2,
-              },
-            ]}
-          >
-            {strings.profile.stats.followers}
-          </Text>
-        </View>
-
-        <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
-
-        <View style={styles.statColumn}>
-          <Text
-            style={[
-              styles.statValue,
-              {
-                color: colors.text,
-                fontFamily: typography.fontFamily.bold,
-                fontSize: typography.sizes.lg,
-              },
-            ]}
-          >
-            {profile.following_count}
-          </Text>
-          <Text
-            style={[
-              styles.statLabel,
-              {
-                color: colors.textMuted,
-                fontFamily: typography.fontFamily.regular,
-                fontSize: typography.sizes.xs,
-                marginTop: 2,
-              },
-            ]}
-          >
-            {strings.profile.stats.following}
-          </Text>
-        </View>
-
-        <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
-
-        <View style={styles.statColumn}>
-          <Text
-            style={[
-              styles.statValue,
-              {
-                color: colors.text,
-                fontFamily: typography.fontFamily.bold,
-                fontSize: typography.sizes.lg,
-              },
-            ]}
-          >
-            0
-          </Text>
-          <Text
-            style={[
-              styles.statLabel,
-              {
-                color: colors.textMuted,
-                fontFamily: typography.fontFamily.regular,
-                fontSize: typography.sizes.xs,
-                marginTop: 2,
-              },
-            ]}
-          >
-            {strings.profile.stats.likes}
-          </Text>
-        </View>
-      </View>
-
-      {/* Places Management Menu */}
-      <View
-        style={[
-          styles.menuCard,
-          {
-            backgroundColor: colors.surface,
-            borderColor: colors.border,
-            borderRadius: radius.md,
-            marginTop: spacing.lg,
-          },
-        ]}
-      >
-        <TouchableOpacity
-          activeOpacity={0.75}
-          onPress={() => router.push('/my-places' as Href)}
-          accessibilityRole="button"
-          accessibilityLabel={strings.myPlaces.title}
-          style={[styles.menuRow, { paddingVertical: spacing.md, paddingHorizontal: spacing.md }]}
-        >
-          <View style={styles.menuLeft}>
-            <Ionicons
-              name="storefront-outline"
-              size={20}
-              color={colors.primary}
-              style={{ marginRight: spacing.sm }}
-            />
-            <Text
-              style={[
-                styles.menuTitle,
-                {
-                  color: colors.text,
+                  color: colors.primary,
                   fontFamily: typography.fontFamily.medium,
-                  fontSize: typography.sizes.base,
+                  fontSize: typography.sizes.xs,
                 },
               ]}
             >
-              {strings.myPlaces.title}
+              {roleLabel}
             </Text>
           </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-        </TouchableOpacity>
 
-        <View style={[styles.menuDivider, { backgroundColor: colors.border }]} />
+          {profile.bio ? (
+            <Text
+              style={[
+                styles.bio,
+                {
+                  color: colors.text,
+                  fontFamily: typography.fontFamily.regular,
+                  fontSize: typography.sizes.sm,
+                  lineHeight: typography.lineHeights.sm,
+                  marginTop: spacing.md,
+                },
+              ]}
+            >
+              {profile.bio}
+            </Text>
+          ) : (
+            <Text
+              style={[
+                styles.bioPlaceholder,
+                {
+                  color: colors.textMuted,
+                  fontFamily: typography.fontFamily.regular,
+                  fontSize: typography.sizes.sm,
+                  marginTop: spacing.sm,
+                },
+              ]}
+            >
+              {strings.profile.emptyBio}
+            </Text>
+          )}
 
-        {isOwner ? (
-          <TouchableOpacity
-            activeOpacity={0.75}
-            onPress={() => router.push('/add-place' as Href)}
-            accessibilityRole="button"
-            accessibilityLabel={strings.addPlace.title}
-            style={[styles.menuRow, { paddingVertical: spacing.md, paddingHorizontal: spacing.md }]}
-          >
-            <View style={styles.menuLeft}>
+          {/* Profile Action Buttons: Edit Profile, Create Post, and Settings */}
+          <View style={[styles.actionButtonsRow, { marginTop: spacing.md, gap: spacing.sm }]}>
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={() => router.push('/edit-profile' as Href)}
+              accessibilityRole="button"
+              accessibilityLabel={strings.profile.editProfileButton}
+              style={[
+                styles.actionButton,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  borderRadius: radius.md,
+                  paddingVertical: spacing.xs + 2,
+                  paddingHorizontal: spacing.md,
+                },
+              ]}
+            >
               <Ionicons
-                name="add-circle-outline"
-                size={20}
-                color={colors.primary}
-                style={{ marginRight: spacing.sm }}
+                name="create-outline"
+                size={16}
+                color={colors.text}
+                style={{ marginRight: spacing.xs }}
               />
               <Text
                 style={[
-                  styles.menuTitle,
+                  styles.actionButtonText,
                   {
                     color: colors.text,
-                    fontFamily: typography.fontFamily.medium,
-                    fontSize: typography.sizes.base,
+                    fontFamily: typography.fontFamily.semiBold,
+                    fontSize: typography.sizes.sm,
                   },
                 ]}
               >
-                {strings.addPlace.title}
+                {strings.profile.editProfileButton}
               </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-          </TouchableOpacity>
-        ) : (
-          <TouchableOpacity
-            activeOpacity={0.75}
-            onPress={() => router.push('/suggest-place' as Href)}
-            accessibilityRole="button"
-            accessibilityLabel={strings.suggestions.profileRowTitle}
-            style={[styles.menuRow, { paddingVertical: spacing.md, paddingHorizontal: spacing.md }]}
-          >
-            <View style={styles.menuLeft}>
-              <Ionicons
-                name="bulb-outline"
-                size={20}
-                color={colors.primary}
-                style={{ marginRight: spacing.sm }}
-              />
-              <Text
-                style={[
-                  styles.menuTitle,
-                  {
-                    color: colors.text,
-                    fontFamily: typography.fontFamily.medium,
-                    fontSize: typography.sizes.base,
-                  },
-                ]}
-              >
-                {strings.suggestions.profileRowTitle}
-              </Text>
-            </View>
-            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-          </TouchableOpacity>
-        )}
-
-        {ownedPlaces.length > 0 && (
-          <>
-            <View style={[styles.menuDivider, { backgroundColor: colors.border }]} />
+            </TouchableOpacity>
 
             <TouchableOpacity
               activeOpacity={0.75}
-              onPress={() => router.push('/owner' as Href)}
+              onPress={handleCreatePost}
               accessibilityRole="button"
-              accessibilityLabel={strings.profile.ownerTools}
+              accessibilityLabel={strings.posts.createPost}
+              style={[
+                styles.actionButton,
+                {
+                  backgroundColor: colors.primary,
+                  borderColor: colors.primary,
+                  borderRadius: radius.md,
+                  paddingVertical: spacing.xs + 2,
+                  paddingHorizontal: spacing.md,
+                },
+              ]}
+            >
+              <Ionicons
+                name="add"
+                size={16}
+                color="#FFFFFF"
+                style={{ marginRight: spacing.xs }}
+              />
+              <Text
+                style={[
+                  styles.actionButtonText,
+                  {
+                    color: '#FFFFFF',
+                    fontFamily: typography.fontFamily.semiBold,
+                    fontSize: typography.sizes.sm,
+                  },
+                ]}
+              >
+                {strings.posts.create}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={() => router.push('/settings' as Href)}
+              accessibilityRole="button"
+              accessibilityLabel={strings.profile.settingsRow}
+              style={[
+                styles.actionButton,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  borderRadius: radius.md,
+                  paddingVertical: spacing.xs + 2,
+                  paddingHorizontal: spacing.md,
+                },
+              ]}
+            >
+              <Ionicons
+                name="settings-outline"
+                size={16}
+                color={colors.text}
+                style={{ marginRight: spacing.xs }}
+              />
+              <Text
+                style={[
+                  styles.actionButtonText,
+                  {
+                    color: colors.text,
+                    fontFamily: typography.fontFamily.semiBold,
+                    fontSize: typography.sizes.sm,
+                  },
+                ]}
+              >
+                {strings.profile.settingsRow}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Stats Card */}
+        <View
+          style={[
+            styles.statsCard,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              borderRadius: radius.md,
+              paddingVertical: spacing.lg,
+              paddingHorizontal: spacing.md,
+              marginTop: spacing.xl,
+            },
+          ]}
+        >
+          <View style={styles.statColumn}>
+            <Text
+              style={[
+                styles.statValue,
+                {
+                  color: colors.text,
+                  fontFamily: typography.fontFamily.bold,
+                  fontSize: typography.sizes.lg,
+                },
+              ]}
+            >
+              {postCount ?? 0}
+            </Text>
+            <Text
+              style={[
+                styles.statLabel,
+                {
+                  color: colors.textMuted,
+                  fontFamily: typography.fontFamily.regular,
+                  fontSize: typography.sizes.xs,
+                  marginTop: 2,
+                },
+              ]}
+            >
+              {strings.profile.stats.posts}
+            </Text>
+          </View>
+
+          <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
+
+          <View style={styles.statColumn}>
+            <Text
+              style={[
+                styles.statValue,
+                {
+                  color: colors.text,
+                  fontFamily: typography.fontFamily.bold,
+                  fontSize: typography.sizes.lg,
+                },
+              ]}
+            >
+              {profile.followers_count}
+            </Text>
+            <Text
+              style={[
+                styles.statLabel,
+                {
+                  color: colors.textMuted,
+                  fontFamily: typography.fontFamily.regular,
+                  fontSize: typography.sizes.xs,
+                  marginTop: 2,
+                },
+              ]}
+            >
+              {strings.profile.stats.followers}
+            </Text>
+          </View>
+
+          <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
+
+          <View style={styles.statColumn}>
+            <Text
+              style={[
+                styles.statValue,
+                {
+                  color: colors.text,
+                  fontFamily: typography.fontFamily.bold,
+                  fontSize: typography.sizes.lg,
+                },
+              ]}
+            >
+              {profile.following_count}
+            </Text>
+            <Text
+              style={[
+                styles.statLabel,
+                {
+                  color: colors.textMuted,
+                  fontFamily: typography.fontFamily.regular,
+                  fontSize: typography.sizes.xs,
+                  marginTop: 2,
+                },
+              ]}
+            >
+              {strings.profile.stats.following}
+            </Text>
+          </View>
+
+          <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
+
+          <View style={styles.statColumn}>
+            <Text
+              style={[
+                styles.statValue,
+                {
+                  color: colors.text,
+                  fontFamily: typography.fontFamily.bold,
+                  fontSize: typography.sizes.lg,
+                },
+              ]}
+            >
+              0
+            </Text>
+            <Text
+              style={[
+                styles.statLabel,
+                {
+                  color: colors.textMuted,
+                  fontFamily: typography.fontFamily.regular,
+                  fontSize: typography.sizes.xs,
+                  marginTop: 2,
+                },
+              ]}
+            >
+              {strings.profile.stats.likes}
+            </Text>
+          </View>
+        </View>
+
+        {/* Places Management Menu */}
+        <View
+          style={[
+            styles.menuCard,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              borderRadius: radius.md,
+              marginTop: spacing.lg,
+            },
+          ]}
+        >
+          <TouchableOpacity
+            activeOpacity={0.75}
+            onPress={() => router.push('/my-places' as Href)}
+            accessibilityRole="button"
+            accessibilityLabel={strings.myPlaces.title}
+            style={[styles.menuRow, { paddingVertical: spacing.md, paddingHorizontal: spacing.md }]}
+          >
+            <View style={styles.menuLeft}>
+              <Ionicons
+                name="storefront-outline"
+                size={20}
+                color={colors.primary}
+                style={{ marginRight: spacing.sm }}
+              />
+              <Text
+                style={[
+                  styles.menuTitle,
+                  {
+                    color: colors.text,
+                    fontFamily: typography.fontFamily.medium,
+                    fontSize: typography.sizes.base,
+                  },
+                ]}
+              >
+                {strings.myPlaces.title}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+          </TouchableOpacity>
+
+          <View style={[styles.menuDivider, { backgroundColor: colors.border }]} />
+
+          {isOwner ? (
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={() => router.push('/add-place' as Href)}
+              accessibilityRole="button"
+              accessibilityLabel={strings.addPlace.title}
               style={[styles.menuRow, { paddingVertical: spacing.md, paddingHorizontal: spacing.md }]}
             >
               <View style={styles.menuLeft}>
                 <Ionicons
-                  name="briefcase-outline"
+                  name="add-circle-outline"
                   size={20}
                   color={colors.primary}
                   style={{ marginRight: spacing.sm }}
@@ -556,16 +588,170 @@ export function ProfileScreen() {
                     },
                   ]}
                 >
-                  {strings.profile.ownerTools}
+                  {strings.addPlace.title}
                 </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={() => router.push('/suggest-place' as Href)}
+              accessibilityRole="button"
+              accessibilityLabel={strings.suggestions.profileRowTitle}
+              style={[styles.menuRow, { paddingVertical: spacing.md, paddingHorizontal: spacing.md }]}
+            >
+              <View style={styles.menuLeft}>
+                <Ionicons
+                  name="bulb-outline"
+                  size={20}
+                  color={colors.primary}
+                  style={{ marginRight: spacing.sm }}
+                />
+                <Text
+                  style={[
+                    styles.menuTitle,
+                    {
+                      color: colors.text,
+                      fontFamily: typography.fontFamily.medium,
+                      fontSize: typography.sizes.base,
+                    },
+                  ]}
+                >
+                  {strings.suggestions.profileRowTitle}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+            </TouchableOpacity>
+          )}
 
-                {/* Unreplied Reviews Badge or Owner Badge */}
-                {ownedPlaces.reduce((sum, p) => sum + (p.unreplied_reviews || 0), 0) > 0 ? (
+          {ownedPlaces.length > 0 && (
+            <>
+              <View style={[styles.menuDivider, { backgroundColor: colors.border }]} />
+
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={() => router.push('/owner' as Href)}
+                accessibilityRole="button"
+                accessibilityLabel={strings.profile.ownerTools}
+                style={[styles.menuRow, { paddingVertical: spacing.md, paddingHorizontal: spacing.md }]}
+              >
+                <View style={styles.menuLeft}>
+                  <Ionicons
+                    name="briefcase-outline"
+                    size={20}
+                    color={colors.primary}
+                    style={{ marginRight: spacing.sm }}
+                  />
+                  <Text
+                    style={[
+                      styles.menuTitle,
+                      {
+                        color: colors.text,
+                        fontFamily: typography.fontFamily.medium,
+                        fontSize: typography.sizes.base,
+                      },
+                    ]}
+                  >
+                    {strings.profile.ownerTools}
+                  </Text>
+
+                  {ownedPlaces.reduce((sum, p) => sum + (p.unreplied_reviews || 0), 0) > 0 ? (
+                    <View
+                      style={[
+                        styles.adminBadge,
+                        {
+                          backgroundColor: colors.primary,
+                          borderColor: colors.primary,
+                          borderRadius: radius.full,
+                          paddingHorizontal: spacing.xs + 3,
+                          paddingVertical: 1,
+                          marginLeft: spacing.xs,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.adminBadgeText,
+                          {
+                            color: '#FFFFFF',
+                            fontFamily: typography.fontFamily.bold,
+                            fontSize: 10,
+                          },
+                        ]}
+                      >
+                        {ownedPlaces.reduce((sum, p) => sum + (p.unreplied_reviews || 0), 0)}
+                      </Text>
+                    </View>
+                  ) : (
+                    <View
+                      style={[
+                        styles.adminBadge,
+                        {
+                          backgroundColor: colors.surfaceSubtle,
+                          borderColor: colors.border,
+                          borderRadius: radius.full,
+                          paddingHorizontal: spacing.xs + 3,
+                          paddingVertical: 1,
+                          marginLeft: spacing.xs,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.adminBadgeText,
+                          {
+                            color: colors.primary,
+                            fontFamily: typography.fontFamily.semiBold,
+                            fontSize: 10,
+                          },
+                        ]}
+                      >
+                        {strings.owner.badge.toUpperCase()}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+              </TouchableOpacity>
+            </>
+          )}
+
+          {isAdmin && (
+            <>
+              <View style={[styles.menuDivider, { backgroundColor: colors.border }]} />
+
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={() => router.push('/admin' as Href)}
+                accessibilityRole="button"
+                accessibilityLabel={strings.admin.profileRow}
+                style={[styles.menuRow, { paddingVertical: spacing.md, paddingHorizontal: spacing.md }]}
+              >
+                <View style={styles.menuLeft}>
+                  <Ionicons
+                    name="shield-checkmark-outline"
+                    size={20}
+                    color={colors.primary}
+                    style={{ marginRight: spacing.sm }}
+                  />
+                  <Text
+                    style={[
+                      styles.menuTitle,
+                      {
+                        color: colors.text,
+                        fontFamily: typography.fontFamily.medium,
+                        fontSize: typography.sizes.base,
+                      },
+                    ]}
+                  >
+                    {strings.admin.profileRow}
+                  </Text>
                   <View
                     style={[
                       styles.adminBadge,
                       {
-                        backgroundColor: colors.primary,
+                        backgroundColor: colors.primaryMuted,
                         borderColor: colors.primary,
                         borderRadius: radius.full,
                         paddingHorizontal: spacing.xs + 3,
@@ -578,146 +764,195 @@ export function ProfileScreen() {
                       style={[
                         styles.adminBadgeText,
                         {
-                          color: '#FFFFFF',
+                          color: colors.primary,
                           fontFamily: typography.fontFamily.bold,
                           fontSize: 10,
                         },
                       ]}
                     >
-                      {ownedPlaces.reduce((sum, p) => sum + (p.unreplied_reviews || 0), 0)}
+                      {strings.admin.badge.toUpperCase()}
                     </Text>
                   </View>
-                ) : (
-                  <View
-                    style={[
-                      styles.adminBadge,
-                      {
-                        backgroundColor: colors.surfaceSubtle,
-                        borderColor: colors.border,
-                        borderRadius: radius.full,
-                        paddingHorizontal: spacing.xs + 3,
-                        paddingVertical: 1,
-                        marginLeft: spacing.xs,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.adminBadgeText,
-                        {
-                          color: colors.primary,
-                          fontFamily: typography.fontFamily.semiBold,
-                          fontSize: 10,
-                        },
-                      ]}
-                    >
-                      {strings.owner.badge.toUpperCase()}
-                    </Text>
-                  </View>
-                )}
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-            </TouchableOpacity>
-          </>
-        )}
-
-        {isAdmin && (
-          <>
-            <View style={[styles.menuDivider, { backgroundColor: colors.border }]} />
-
-            <TouchableOpacity
-              activeOpacity={0.75}
-              onPress={() => router.push('/admin' as Href)}
-              accessibilityRole="button"
-              accessibilityLabel={strings.admin.profileRow}
-              style={[styles.menuRow, { paddingVertical: spacing.md, paddingHorizontal: spacing.md }]}
-            >
-              <View style={styles.menuLeft}>
-                <Ionicons
-                  name="shield-checkmark-outline"
-                  size={20}
-                  color={colors.primary}
-                  style={{ marginRight: spacing.sm }}
-                />
-                <Text
-                  style={[
-                    styles.menuTitle,
-                    {
-                      color: colors.text,
-                      fontFamily: typography.fontFamily.medium,
-                      fontSize: typography.sizes.base,
-                    },
-                  ]}
-                >
-                  {strings.admin.profileRow}
-                </Text>
-                <View
-                  style={[
-                    styles.adminBadge,
-                    {
-                      backgroundColor: colors.primaryMuted,
-                      borderColor: colors.primary,
-                      borderRadius: radius.full,
-                      paddingHorizontal: spacing.xs + 3,
-                      paddingVertical: 1,
-                      marginLeft: spacing.xs,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.adminBadgeText,
-                      {
-                        color: colors.primary,
-                        fontFamily: typography.fontFamily.bold,
-                        fontSize: 10,
-                      },
-                    ]}
-                  >
-                    {strings.admin.badge.toUpperCase()}
-                  </Text>
                 </View>
-              </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-            </TouchableOpacity>
-          </>
-        )}
+                <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+              </TouchableOpacity>
+            </>
+          )}
 
-        <View style={[styles.menuDivider, { backgroundColor: colors.border }]} />
+          <View style={[styles.menuDivider, { backgroundColor: colors.border }]} />
 
-        <TouchableOpacity
-          activeOpacity={0.75}
-          onPress={() => router.push('/settings' as Href)}
-          accessibilityRole="button"
-          accessibilityLabel={strings.profile.settingsRow}
-          style={[styles.menuRow, { paddingVertical: spacing.md, paddingHorizontal: spacing.md }]}
-        >
-          <View style={styles.menuLeft}>
-            <Ionicons
-              name="settings-outline"
-              size={20}
-              color={colors.primary}
-              style={{ marginRight: spacing.sm }}
-            />
+          <TouchableOpacity
+            activeOpacity={0.75}
+            onPress={() => router.push('/settings' as Href)}
+            accessibilityRole="button"
+            accessibilityLabel={strings.profile.settingsRow}
+            style={[styles.menuRow, { paddingVertical: spacing.md, paddingHorizontal: spacing.md }]}
+          >
+            <View style={styles.menuLeft}>
+              <Ionicons
+                name="settings-outline"
+                size={20}
+                color={colors.primary}
+                style={{ marginRight: spacing.sm }}
+              />
+              <Text
+                style={[
+                  styles.menuTitle,
+                  {
+                    color: colors.text,
+                    fontFamily: typography.fontFamily.medium,
+                    fontSize: typography.sizes.base,
+                  },
+                ]}
+              >
+                {strings.profile.settingsRow}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* Posts Section Header */}
+      <View
+        style={[
+          styles.postsSectionHeader,
+          {
+            paddingHorizontal: spacing.xl,
+            marginTop: spacing.xl,
+            marginBottom: spacing.sm,
+          },
+        ]}
+      >
+        <View style={styles.postsSectionTitleRow}>
+          <Ionicons
+            name="grid-outline"
+            size={18}
+            color={colors.text}
+            style={{ marginRight: spacing.xs }}
+          />
+          <Text
+            style={[
+              styles.postsSectionTitle,
+              {
+                color: colors.text,
+                fontFamily: typography.fontFamily.bold,
+                fontSize: typography.sizes.base,
+              },
+            ]}
+          >
+            {strings.posts.myPosts}
+          </Text>
+          {postCount !== undefined && postCount > 0 ? (
             <Text
               style={[
-                styles.menuTitle,
+                styles.postsCountBadge,
                 {
-                  color: colors.text,
+                  color: colors.textMuted,
                   fontFamily: typography.fontFamily.medium,
-                  fontSize: typography.sizes.base,
+                  fontSize: typography.sizes.sm,
+                  marginLeft: spacing.xs,
                 },
               ]}
             >
-              {strings.profile.settingsRow}
+              ({postCount})
             </Text>
-          </View>
-          <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+          ) : null}
+        </View>
+
+        <TouchableOpacity
+          activeOpacity={0.75}
+          onPress={handleCreatePost}
+          style={styles.newPostHeaderButton}
+          accessibilityRole="button"
+          accessibilityLabel={strings.posts.createPost}
+        >
+          <Ionicons name="add-circle" size={24} color={colors.primary} />
         </TouchableOpacity>
       </View>
+    </View>
+  );
+
+  const renderEmpty = () => {
+    if (isPostsLoading) {
+      return (
+        <View style={[styles.emptyContainer, { paddingVertical: spacing.xxl }]}>
+          <ActivityIndicator size="small" color={colors.primary} />
+        </View>
+      );
+    }
+
+    return (
+      <View
+        style={[
+          styles.emptyContainer,
+          {
+            paddingVertical: spacing.xxl,
+            paddingHorizontal: spacing.xl,
+          },
+        ]}
+      >
+        <View
+          style={[
+            styles.emptyIconContainer,
+            {
+              backgroundColor: colors.surfaceSubtle,
+              borderRadius: radius.full,
+              width: 64,
+              height: 64,
+            },
+          ]}
+        >
+          <Ionicons name="camera-outline" size={32} color={colors.textMuted} />
+        </View>
+        <Text
+          style={[
+            styles.emptyTitle,
+            {
+              color: colors.text,
+              fontFamily: typography.fontFamily.bold,
+              fontSize: typography.sizes.base,
+              marginTop: spacing.md,
+            },
+          ]}
+        >
+          {strings.posts.emptyState.title}
+        </Text>
+        <Text
+          style={[
+            styles.emptySubtitle,
+            {
+              color: colors.textMuted,
+              fontFamily: typography.fontFamily.regular,
+              fontSize: typography.sizes.sm,
+              textAlign: 'center',
+              marginTop: spacing.xs,
+              marginBottom: spacing.lg,
+            },
+          ]}
+        >
+          {strings.posts.emptyState.message}
+        </Text>
+        <Button
+          title={strings.posts.emptyState.button}
+          onPress={handleCreatePost}
+          leftIcon={<Ionicons name="add" size={18} color="#FFFFFF" />}
+          variant="primary"
+        />
+      </View>
+    );
+  };
+
+  const renderFooter = () => (
+    <View style={{ paddingHorizontal: spacing.xl, paddingBottom: 40 }}>
+      {isFetchingNextPage ? (
+        <View style={{ paddingVertical: spacing.lg, alignItems: 'center' }}>
+          <ActivityIndicator size="small" color={colors.primary} />
+        </View>
+      ) : null}
 
       {/* Log Out Action */}
-      <View style={styles.logoutWrapper}>
+      <View style={[styles.logoutWrapper, { marginTop: posts.length === 0 ? spacing.lg : spacing.xxl }]}>
         <Button
           title={strings.profile.logOutButton}
           onPress={handleLogOut}
@@ -727,13 +962,46 @@ export function ProfileScreen() {
           style={{ borderColor: colors.danger }}
         />
       </View>
+    </View>
+  );
+
+  const renderItem = ({ item }: { item: PostWithPlace }) => (
+    <PostGridItem post={item} onPress={handlePostPress} size={cellSize} />
+  );
+
+  return (
+    <ScreenContainer scrollable={false} contentContainerStyle={styles.screenContainer}>
+      <FlatList
+        data={posts}
+        keyExtractor={(item) => item.id}
+        renderItem={renderItem}
+        numColumns={3}
+        ListHeaderComponent={renderHeader}
+        ListEmptyComponent={renderEmpty}
+        ListFooterComponent={renderFooter}
+        onEndReached={handleEndReached}
+        onEndReachedThreshold={0.5}
+        showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              void handleRefresh();
+            }}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
+      />
     </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    paddingBottom: 40,
+  screenContainer: {
+    flex: 1,
+    paddingHorizontal: 0,
+    paddingVertical: 0,
   },
   centerContainer: {
     flex: 1,
@@ -805,9 +1073,7 @@ const styles = StyleSheet.create({
     width: StyleSheet.hairlineWidth,
     height: 28,
   },
-  logoutWrapper: {
-    marginTop: 36,
-  },
+  logoutWrapper: {},
   menuCard: {
     borderWidth: 1,
     overflow: 'hidden',
@@ -834,4 +1100,28 @@ const styles = StyleSheet.create({
   adminBadgeText: {
     letterSpacing: 0.5,
   },
+  postsSectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  postsSectionTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  postsSectionTitle: {},
+  postsCountBadge: {},
+  newPostHeaderButton: {
+    padding: 4,
+  },
+  emptyContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyIconContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyTitle: {},
+  emptySubtitle: {},
 });

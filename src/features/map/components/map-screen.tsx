@@ -1,4 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Button, SegmentedControl } from '@/components';
+import { DEFAULT_MAP_CENTER, DEFAULT_MAP_DELTA, strings } from '@/config';
+import { useProfile } from '@/features/auth';
+import { checkBackend, HealthStatus } from '@/lib/health';
+import { useRefreshHandler } from '@/lib/refresh';
+import { useTheme } from '@/theme';
+import { Ionicons } from '@expo/vector-icons';
+import { Href, useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -10,16 +18,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MapView, { Region } from 'react-native-maps';
-import { Href, useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import { Button, SegmentedControl } from '@/components';
-import { DEFAULT_MAP_CENTER, DEFAULT_MAP_DELTA, strings } from '@/config';
-import { useProfile } from '@/features/auth';
-import { checkBackend, HealthStatus } from '@/lib/health';
-import { useRefreshHandler } from '@/lib/refresh';
-import { useTheme } from '@/theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   useMapFilters,
   useNearbyPlaces,
@@ -341,8 +341,8 @@ export function MapScreenContent() {
       return places.length === 1
         ? strings.map.placeForQuery.replace('{query}', trimmed)
         : strings.map.placesForQuery
-            .replace('{count}', String(places.length))
-            .replace('{query}', trimmed);
+          .replace('{count}', String(places.length))
+          .replace('{query}', trimmed);
     }
     if (filters.hasActiveFilters || searchWiderArea) {
       return places.length === 1

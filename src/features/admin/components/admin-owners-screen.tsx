@@ -1,4 +1,10 @@
-import React, { useState } from 'react';
+import { Avatar, Button } from '@/components';
+import { strings } from '@/config';
+import { useRefreshHandler } from '@/lib/refresh';
+import { useTheme } from '@/theme';
+import { AdminListOwnersResult } from '@/types/database';
+import { Ionicons } from '@expo/vector-icons';
+import { useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -9,12 +15,6 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { Avatar, Button } from '@/components';
-import { strings } from '@/config';
-import { useRefreshHandler } from '@/lib/refresh';
-import { useTheme } from '@/theme';
-import { AdminListOwnersResult } from '@/types/database';
 import { useAdminOwners, useAdminSetVerified } from '../hooks';
 import { AdminHeader } from './admin-header';
 import { AdminOfflineBanner } from './admin-offline-banner';
@@ -104,9 +104,9 @@ export function AdminOwnersScreen() {
       placesCount === 1
         ? strings.admin.owners.ownedPlacesCount.replace('{count}', '1')
         : strings.admin.owners.ownedPlacesCountPlural.replace(
-            '{count}',
-            String(placesCount)
-          );
+          '{count}',
+          String(placesCount)
+        );
 
     return (
       <View
