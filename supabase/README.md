@@ -35,6 +35,7 @@ Execute the SQL files in `supabase/migrations/` in the following numerical order
 | **21** | [`021_craves_feed.sql`](./migrations/021_craves_feed.sql)                           | Craves food discovery feed: partial index on `posts (place_id)` where `status = 'active'`, GiST index on `places (location)`, and `get_craves_feed()` RPC supporting 'nearby' & 'all' scopes, distance calculation, 72-hour half-life engagement scoring, and stable ordering. |
 | **22** | [`022_likes_comments.sql`](./migrations/022_likes_comments.sql)                     | Likes, comments & feed personalization: `post_likes` and `post_comments` tables, strict RLS and counter triggers, rate limiting, and RPCs (`set_post_like`, `add_post_comment`, `delete_post_comment`, `get_post_comments`, `get_craves_feed` with `liked_by_me`). |
 | **23** | [`023_follows_profiles.sql`](./migrations/023_follows_profiles.sql)                 | Follows table hardening, exact counter recomputation (`update_follow_counts`), rate limiting (60/hour), target validation, and profile RPCs (`set_follow`, `get_public_profile`, `get_follow_list`, `get_user_posts`). |
+| **24** | [`024_notifications.sql`](./migrations/024_notifications.sql)                 | In-app notifications: `notifications` table (types `yum`, `comment`, `follow`, `review`, `review_reply`), creation & cleanup triggers, RLS, and RPCs (`get_notifications`, `get_unread_notification_count`, `mark_notifications_read`, `delete_my_notification`). |
 
 
 ---
@@ -940,6 +941,72 @@ select * from public.get_user_posts(
   p_user_id := '00000000-0000-0000-0000-000000000002'::uuid,
   p_page_size := 12
 );
+```
+
+---
+
+## 024: In-App Notifications & Event Triggers (`024_notifications.sql`)
+
+Migration 024 establishes the in-app notification infrastructure for social and engagement actions across Fudo, with automatic creation and cleanup triggers and client RPCs.
+
+### 1. Notifications Table Schema (`public.notifications`)
+
+- **Columns**: `id`, `recipient_id` (not null, cascades), `actor_id` (not null, cascades), `type` (check: `yum`, `comment`, `follow`, `review`, `review_reply`), `post_id` (cascades), `comment_id` (cascades), `place_id` (cascades), `review_id` (cascades), `read_at`, `created_at`.
+- **Constraint**: `chk_notifications_not_self check (recipient_id <> actor_id)`.
+- **Indexes**:
+  - `(recipient_id, created_at desc)` for paginated feed queries.
+  - `(recipient_id) where read_at is null` for unread count queries.
+  - Foreign key lookups on `post_id`, `comment_id`, and `review_id`.
+- **RLS & Security**: RLS enabled. Authenticated users can only `select` rows where `recipient_id = auth.uid()`. Direct client insert, update, and delete are blocked.
+
+### 2. Creation Triggers (`AFTER INSERT`, Security Definer, `search_path = ''`)
+
+All creation triggers skip when the actor is the recipient (`recipient_id = actor_id`), and are safe under cascading operations:
+- **`post_likes` -> `yum`**: Creates a notification for the post's author (`posts.user_id`). Skips if an identical `(recipient_id, actor_id, 'yum', post_id)` notification already exists.
+- **`post_comments` -> `comment`**: Creates a notification for the post's author when comment status is `'active'`.
+- **`follows` -> `follow`**: Creates a notification for the followed user (`following_id`). Skips duplicate follow notifications for that pair.
+- **`reviews` -> `review`**: Creates a notification for the place owner (`places.owner_id`). Skipped if the place has no owner.
+- **`review_replies` -> `review_reply`**: Creates a notification for the review's author (`reviews.user_id`) from the place owner (`review_replies.place_owner_id`).
+
+### 3. Cleanup Triggers (`AFTER DELETE`, Security Definer, `search_path = ''`)
+
+- **`post_likes`**: Deleting a post like removes the matching `yum` notification for that actor and post, avoiding ghost notifications when a user un-yums.
+- **`follows`**: Deleting a follow removes the matching `follow` notification for that pair.
+- **`post_comments`**: Foreign key cascade on `comment_id` automatically removes the notification when the comment is deleted.
+- **`review_replies`**: Deleting an owner reply removes the matching `review_reply` notification.
+- **`reviews`**: Foreign key cascade on `review_id` automatically cleans up review notifications when the review is deleted.
+
+### 4. Client RPC Functions
+
+- **`get_notifications(p_page_size int default 20, p_page_offset int default 0)`**:
+  - Security invoker, authenticated only.
+  - Returns paginated notifications for the current user (`auth.uid()`), newest first (`created_at desc, id desc`), capped at 30 per page.
+  - Includes actor profile data, post thumbnail URL (using post `thumbnail_url` or first item of `media_urls`), place ID and name, truncated comment body (up to 120 chars), `is_following_actor` (for follow notifications), and `is_read` boolean.
+  - Uses left joins so removed/hidden posts or places do not conceal notifications.
+- **`get_unread_notification_count() returns int`**:
+  - Security invoker. Returns the total count of unread notifications (`read_at is null`) for the current user, or `0` if not signed in.
+- **`mark_notifications_read(p_ids uuid[] default null) returns int`**:
+  - Security definer (`search_path = ''`). Sets `read_at = now()` on current user's unread notifications matching `p_ids` (or all unread notifications if `p_ids` is `null`). Returns count of updated notifications.
+- **`delete_my_notification(p_id uuid) returns void`**:
+  - Security definer (`search_path = ''`). Deletes the notification only if `recipient_id = auth.uid()`.
+
+### 5. Testing in SQL Editor
+
+```sql
+-- 1. Test get_notifications
+select * from public.get_notifications(p_page_size := 10, p_page_offset := 0);
+
+-- 2. Test get_unread_notification_count
+select public.get_unread_notification_count();
+
+-- 3. Mark specific notifications as read
+select public.mark_notifications_read(array['00000000-0000-0000-0000-000000000001'::uuid]);
+
+-- 4. Mark all my notifications as read
+select public.mark_notifications_read(null);
+
+-- 5. Delete a notification
+select public.delete_my_notification('00000000-0000-0000-0000-000000000001'::uuid);
 ```
 
 ---

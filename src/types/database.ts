@@ -831,5 +831,70 @@ export interface UserPostItem {
   created_at: string;
 }
 
+/**
+ * 024_notifications.sql Types
+ */
+
+export type NotificationType =
+  | 'yum'
+  | 'comment'
+  | 'follow'
+  | 'review'
+  | 'review_reply';
+
+export interface NotificationRow {
+  id: string;
+  recipient_id: string;
+  actor_id: string;
+  type: NotificationType;
+  post_id: string | null;
+  comment_id: string | null;
+  place_id: string | null;
+  review_id: string | null;
+  read_at: string | null;
+  created_at: string;
+}
+
+export interface NotificationsTable {
+  Row: NotificationRow;
+  Insert: Omit<NotificationRow, 'id' | 'created_at'> & {
+    id?: string;
+    created_at?: string;
+  };
+  Update: Partial<Omit<NotificationRow, 'id'>>;
+}
+
+export interface GetNotificationsParams {
+  p_page_size?: number;
+  p_page_offset?: number;
+}
+
+export interface GetNotificationsResult {
+  notification_id: string;
+  type: NotificationType;
+  actor_id: string;
+  actor_username: string;
+  actor_display_name: string | null;
+  actor_avatar_url: string | null;
+  actor_is_verified: boolean;
+  post_id: string | null;
+  post_thumbnail_url: string | null;
+  place_id: string | null;
+  place_name: string | null;
+  comment_body: string | null;
+  is_following_actor: boolean;
+  is_read: boolean;
+  created_at: string;
+}
+
+export interface MarkNotificationsReadParams {
+  p_ids?: string[] | null;
+}
+
+export interface DeleteMyNotificationParams {
+  p_id: string;
+}
+
+
 
 
