@@ -13,6 +13,11 @@ export interface ColorPalette {
   tabBarBorder: string;
   tabBarActive: string;
   tabBarInactive: string;
+  scrim: string;
+  scrimSubtle: string;
+  mediaText: string;
+  mediaTextMuted: string;
+  mediaActionBg: string;
 }
 
 export const lightColors: ColorPalette = {
@@ -30,6 +35,11 @@ export const lightColors: ColorPalette = {
   tabBarBorder: '#E8E2D9',
   tabBarActive: '#F26B1D',
   tabBarInactive: '#6B645C',
+  scrim: 'rgba(0, 0, 0, 0.55)',
+  scrimSubtle: 'rgba(0, 0, 0, 0.35)',
+  mediaText: '#FFFFFF',
+  mediaTextMuted: 'rgba(255, 255, 255, 0.78)',
+  mediaActionBg: 'rgba(0, 0, 0, 0.42)',
 };
 
 export const darkColors: ColorPalette = {
@@ -47,6 +57,11 @@ export const darkColors: ColorPalette = {
   tabBarBorder: '#2E2924',
   tabBarActive: '#F26B1D',
   tabBarInactive: '#9B938A',
+  scrim: 'rgba(0, 0, 0, 0.70)',
+  scrimSubtle: 'rgba(0, 0, 0, 0.45)',
+  mediaText: '#FFFFFF',
+  mediaTextMuted: 'rgba(255, 255, 255, 0.78)',
+  mediaActionBg: 'rgba(0, 0, 0, 0.55)',
 };
 
 export const spacing = {

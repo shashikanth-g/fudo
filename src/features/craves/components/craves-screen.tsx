@@ -1,0 +1,860 @@
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  AppState,
+  FlatList,
+  Linking,
+  Platform,
+  RefreshControl,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Href, useFocusEffect, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { strings } from '@/config';
+import { useSession } from '@/features/auth';
+import {
+  FavouriteListType,
+  FavouriteSheet,
+  useFavouriteMap,
+  useRemoveFavourite,
+  useSaveFavourite,
+} from '@/features/favourites';
+import { useOnlineStatus, useUserLocation } from '@/features/map/hooks';
+import { useTheme } from '@/theme';
+import { mapCravesErrorMessage } from '../api';
+import { useCravesFeed, UseCravesFeedCoords } from '../hooks';
+import { CravesFeedItem, CravesFeedScope } from '../types';
+import { getSessionScope, setSessionScope } from '../utils/scope-store';
+import { CravesSkeleton } from './craves-skeleton';
+import { FeedItem } from './feed-item';
+import { ScopeSwitch } from './scope-switch';
+
+export const CravesScreen = memo(function CravesScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { session } = useSession();
+  const { colors, radius, spacing, typography } = useTheme();
+  const isOnline = useOnlineStatus();
+  const location = useUserLocation();
+
+  // Scope state initialized from session store
+  const [scope, setScope] = useState<CravesFeedScope>(() => {
+    return getSessionScope() ?? 'nearby';
+  });
+
+  const [isBannerDismissed, setIsBannerDismissed] = useState(false);
+  const flatListRef = useRef<FlatList<CravesFeedItem>>(null);
+
+  // Sync initial scope with location status if user hasn't explicitly picked a scope
+  useEffect(() => {
+    if (getSessionScope() == null) {
+      if (location.status === 'denied') {
+        setScope('all');
+      } else if (location.status === 'granted') {
+        setScope('nearby');
+      }
+    }
+  }, [location.status]);
+
+  // Feed query
+  const coords: UseCravesFeedCoords | undefined = useMemo(() => {
+    if (location.coords) {
+      return {
+        latitude: location.coords.latitude,
+        longitude: location.coords.longitude,
+      };
+    }
+    return undefined;
+  }, [location.coords]);
+
+  const {
+    data,
+    isLoading,
+    isError,
+    error,
+    isFetchingNextPage,
+    hasNextPage,
+    fetchNextPage,
+    refetch,
+    isRefetching,
+  } = useCravesFeed(scope, coords);
+
+  // Flat list data
+  const items = useMemo(() => {
+    if (!data?.pages) return [];
+    return data.pages.flatMap(page => page);
+  }, [data?.pages]);
+
+  // Measured height of list container
+  const [listHeight, setListHeight] = useState<number>(0);
+  const [activePostId, setActivePostId] = useState<string | null>(null);
+
+  // Set initial active item
+  useEffect(() => {
+    if (items.length > 0 && activePostId == null) {
+      setActivePostId(items[0].post_id);
+    }
+  }, [items, activePostId]);
+
+  // Screen focus & app state for video playback
+  const [isScreenFocused, setIsScreenFocused] = useState(true);
+  useFocusEffect(
+    useCallback(() => {
+      setIsScreenFocused(true);
+      return () => {
+        setIsScreenFocused(false);
+      };
+    }, [])
+  );
+
+  const [appState, setAppState] = useState(AppState.currentState);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', nextState => {
+      setAppState(nextState);
+    });
+    return () => {
+      sub.remove();
+    };
+  }, []);
+
+  // Favourite sheet state
+  const [favouriteSheetVisible, setFavouriteSheetVisible] = useState(false);
+  const [selectedPlace, setSelectedPlace] = useState<{ id: string; name: string } | null>(null);
+
+  const isPlaybackAllowed =
+    isScreenFocused && appState === 'active' && !favouriteSheetVisible;
+
+  // Stable references for onViewableItemsChanged
+  const itemsLengthRef = useRef(items.length);
+  itemsLengthRef.current = items.length;
+
+  const hasNextPageRef = useRef(Boolean(hasNextPage));
+  hasNextPageRef.current = Boolean(hasNextPage);
+
+  const isFetchingNextPageRef = useRef(isFetchingNextPage);
+  isFetchingNextPageRef.current = isFetchingNextPage;
+
+  const fetchNextPageRef = useRef(fetchNextPage);
+  fetchNextPageRef.current = fetchNextPage;
+
+  const onViewableItemsChanged = useRef<
+    NonNullable<React.ComponentProps<typeof FlatList<CravesFeedItem>>['onViewableItemsChanged']>
+  >(({ viewableItems }) => {
+    if (viewableItems.length > 0) {
+      const topItem = viewableItems[0];
+      if (topItem?.item) {
+        const feedItem = topItem.item as CravesFeedItem;
+        setActivePostId(feedItem.post_id);
+      }
+
+      // Prefetch when within 3 items of the end
+      const lastVisible = viewableItems[viewableItems.length - 1];
+      if (
+        lastVisible &&
+        lastVisible.index != null &&
+        lastVisible.index >= itemsLengthRef.current - 3
+      ) {
+        if (hasNextPageRef.current && !isFetchingNextPageRef.current) {
+          fetchNextPageRef.current();
+        }
+      }
+    }
+  }).current;
+
+  const viewabilityConfig = useRef({
+    itemVisiblePercentThreshold: 80,
+  }).current;
+
+  // Scope switcher handler
+  const handleScopeChange = useCallback(
+    (newScope: CravesFeedScope) => {
+      if (newScope === scope) return;
+      setScope(newScope);
+      setSessionScope(newScope);
+      setActivePostId(null);
+      flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
+    },
+    [scope]
+  );
+
+  // Navigation handlers
+  const handleOpenPlace = useCallback(
+    (placeId: string) => {
+      router.push(`/place/${placeId}` as Href);
+    },
+    [router]
+  );
+
+  const handleOpenPost = useCallback(
+    (postId: string) => {
+      router.push(`/post/${postId}` as Href);
+    },
+    [router]
+  );
+
+  const handleCreatePost = useCallback(() => {
+    router.push('/create-post' as Href);
+  }, [router]);
+
+  // Favourites mutation
+  const { data: favouriteMap } = useFavouriteMap();
+  const saveMutation = useSaveFavourite();
+  const removeMutation = useRemoveFavourite();
+
+  const handleOpenFavouriteSheet = useCallback(
+    (placeId: string, placeName: string) => {
+      setSelectedPlace({ id: placeId, name: placeName });
+      setFavouriteSheetVisible(true);
+    },
+    []
+  );
+
+  const handleSaveSelect = useCallback(
+    (listType: FavouriteListType) => {
+      if (selectedPlace) {
+        saveMutation.mutate({ placeId: selectedPlace.id, listType });
+      }
+    },
+    [selectedPlace, saveMutation]
+  );
+
+  const handleSaveRemove = useCallback(() => {
+    if (selectedPlace) {
+      removeMutation.mutate(selectedPlace.id);
+    }
+  }, [selectedPlace, removeMutation]);
+
+  // Pull to refresh handler
+  const handleRefresh = useCallback(() => {
+    refetch();
+  }, [refetch]);
+
+  // Render feed item
+  const renderItem = useCallback(
+    ({ item }: { item: CravesFeedItem }) => {
+      return (
+        <FeedItem
+          item={item}
+          isActive={item.post_id === activePostId}
+          isPlaybackAllowed={isPlaybackAllowed}
+          itemHeight={listHeight}
+          onOpenPlace={handleOpenPlace}
+          onOpenPost={handleOpenPost}
+          onOpenFavouriteSheet={handleOpenFavouriteSheet}
+        />
+      );
+    },
+    [
+      activePostId,
+      isPlaybackAllowed,
+      listHeight,
+      handleOpenPlace,
+      handleOpenPost,
+      handleOpenFavouriteSheet,
+    ]
+  );
+
+  const keyExtractor = useCallback((item: CravesFeedItem) => item.post_id, []);
+
+  const getItemLayout = useCallback(
+    (_: ArrayLike<CravesFeedItem> | null | undefined, index: number) => ({
+      length: listHeight,
+      offset: listHeight * index,
+      index,
+    }),
+    [listHeight]
+  );
+
+  // Footer component
+  const ListFooterComponent = useMemo(() => {
+    if (isFetchingNextPage) {
+      return (
+        <View style={[styles.footerContainer, { paddingVertical: spacing.lg }]}>
+          <ActivityIndicator size="small" color={colors.primary} />
+        </View>
+      );
+    }
+    if (!hasNextPage && items.length > 0) {
+      return (
+        <View style={[styles.footerContainer, { paddingVertical: spacing.xl }]}>
+          <Text
+            style={[
+              styles.caughtUpText,
+              {
+                color: colors.textMuted,
+                fontFamily: typography.fontFamily.medium,
+                fontSize: typography.sizes.sm,
+              },
+            ]}
+          >
+            {strings.craves.caughtUp}
+          </Text>
+        </View>
+      );
+    }
+    return undefined;
+  }, [
+    isFetchingNextPage,
+    hasNextPage,
+    items.length,
+    colors.primary,
+    colors.textMuted,
+    spacing.lg,
+    spacing.xl,
+    typography,
+  ]);
+
+  // Empty state component
+  const ListEmptyComponent = useMemo(() => {
+    if (isLoading || listHeight === 0) {
+      return <CravesSkeleton height={listHeight > 0 ? listHeight : undefined} />;
+    }
+
+    if (isError) {
+      return (
+        <View
+          style={[
+            styles.emptyContainer,
+            { height: listHeight > 0 ? listHeight : undefined, padding: spacing.xl },
+          ]}
+        >
+          <Ionicons
+            name="alert-circle-outline"
+            size={56}
+            color={colors.danger}
+            style={{ marginBottom: spacing.md }}
+          />
+          <Text
+            style={[
+              styles.emptyTitle,
+              {
+                color: colors.text,
+                fontFamily: typography.fontFamily.bold,
+                fontSize: typography.sizes.lg,
+                marginBottom: spacing.xs,
+              },
+            ]}
+          >
+            {strings.common.error}
+          </Text>
+          <Text
+            style={[
+              styles.emptyMessage,
+              {
+                color: colors.textMuted,
+                fontFamily: typography.fontFamily.regular,
+                fontSize: typography.sizes.sm,
+                textAlign: 'center',
+                marginBottom: spacing.lg,
+              },
+            ]}
+          >
+            {mapCravesErrorMessage(error)}
+          </Text>
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={handleRefresh}
+            accessibilityRole="button"
+            accessibilityLabel={strings.common.retry}
+            style={[
+              styles.actionButton,
+              {
+                backgroundColor: colors.primary,
+                borderRadius: radius.full,
+                paddingHorizontal: spacing.lg,
+                paddingVertical: spacing.sm,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.actionButtonText,
+                {
+                  color: colors.mediaText,
+                  fontFamily: typography.fontFamily.semiBold,
+                  fontSize: typography.sizes.sm,
+                },
+              ]}
+            >
+              {strings.common.retry}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      );
+    }
+
+    if (scope === 'nearby') {
+      return (
+        <View
+          style={[
+            styles.emptyContainer,
+            { height: listHeight > 0 ? listHeight : undefined, padding: spacing.xl },
+          ]}
+        >
+          <Ionicons
+            name="location-outline"
+            size={56}
+            color={colors.textMuted}
+            style={{ marginBottom: spacing.md }}
+          />
+          <Text
+            style={[
+              styles.emptyTitle,
+              {
+                color: colors.text,
+                fontFamily: typography.fontFamily.bold,
+                fontSize: typography.sizes.lg,
+                marginBottom: spacing.xs,
+              },
+            ]}
+          >
+            {strings.craves.emptyNearYouTitle}
+          </Text>
+          <Text
+            style={[
+              styles.emptyMessage,
+              {
+                color: colors.textMuted,
+                fontFamily: typography.fontFamily.regular,
+                fontSize: typography.sizes.sm,
+                textAlign: 'center',
+                marginBottom: spacing.lg,
+              },
+            ]}
+          >
+            {strings.craves.emptyNearYouMessage}
+          </Text>
+          <View style={styles.emptyButtonsRow}>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={() => handleScopeChange('all')}
+              accessibilityRole="button"
+              accessibilityLabel={strings.craves.seeAll}
+              style={[
+                styles.actionButton,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  borderWidth: 1,
+                  borderRadius: radius.full,
+                  paddingHorizontal: spacing.lg,
+                  paddingVertical: spacing.sm,
+                  marginRight: spacing.sm,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.actionButtonText,
+                  {
+                    color: colors.text,
+                    fontFamily: typography.fontFamily.semiBold,
+                    fontSize: typography.sizes.sm,
+                  },
+                ]}
+              >
+                {strings.craves.seeAll}
+              </Text>
+            </TouchableOpacity>
+            {session && (
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={handleCreatePost}
+                accessibilityRole="button"
+                accessibilityLabel={strings.craves.createPost}
+                style={[
+                  styles.actionButton,
+                  {
+                    backgroundColor: colors.primary,
+                    borderRadius: radius.full,
+                    paddingHorizontal: spacing.lg,
+                    paddingVertical: spacing.sm,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.actionButtonText,
+                    {
+                      color: colors.mediaText,
+                      fontFamily: typography.fontFamily.semiBold,
+                      fontSize: typography.sizes.sm,
+                    },
+                  ]}
+                >
+                  {strings.craves.createPost}
+                </Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+      );
+    }
+
+    return (
+      <View
+        style={[
+          styles.emptyContainer,
+          { height: listHeight > 0 ? listHeight : undefined, padding: spacing.xl },
+        ]}
+      >
+        <Ionicons
+          name="sparkles-outline"
+          size={56}
+          color={colors.textMuted}
+          style={{ marginBottom: spacing.md }}
+        />
+        <Text
+          style={[
+            styles.emptyTitle,
+            {
+              color: colors.text,
+              fontFamily: typography.fontFamily.bold,
+              fontSize: typography.sizes.lg,
+              marginBottom: spacing.xs,
+            },
+          ]}
+        >
+          {strings.craves.emptyAllTitle}
+        </Text>
+        <Text
+          style={[
+            styles.emptyMessage,
+            {
+              color: colors.textMuted,
+              fontFamily: typography.fontFamily.regular,
+              fontSize: typography.sizes.sm,
+              textAlign: 'center',
+              marginBottom: spacing.lg,
+            },
+          ]}
+        >
+          {strings.craves.emptyAllMessage}
+        </Text>
+        {session && (
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={handleCreatePost}
+            accessibilityRole="button"
+            accessibilityLabel={strings.craves.createPost}
+            style={[
+              styles.actionButton,
+              {
+                backgroundColor: colors.primary,
+                borderRadius: radius.full,
+                paddingHorizontal: spacing.lg,
+                paddingVertical: spacing.sm,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.actionButtonText,
+                {
+                  color: colors.mediaText,
+                  fontFamily: typography.fontFamily.semiBold,
+                  fontSize: typography.sizes.sm,
+                },
+              ]}
+            >
+              {strings.craves.createPost}
+            </Text>
+          </TouchableOpacity>
+        )}
+      </View>
+    );
+  }, [
+    isLoading,
+    isError,
+    error,
+    scope,
+    listHeight,
+    session,
+    colors,
+    radius,
+    spacing,
+    typography,
+    handleRefresh,
+    handleScopeChange,
+    handleCreatePost,
+  ]);
+
+  return (
+    <View style={[styles.root, { backgroundColor: colors.background }]}>
+      {/* Floating Header */}
+      <View
+        style={[
+          styles.floatingHeader,
+          {
+            paddingTop: Math.max(insets.top, 12),
+            paddingHorizontal: spacing.md,
+            paddingBottom: spacing.xs,
+          },
+        ]}
+        pointerEvents="box-none"
+      >
+        <View style={styles.headerRow} pointerEvents="box-none">
+          {/* Spacer to balance create button and keep ScopeSwitch centered */}
+          <View style={styles.headerSideSpacer} />
+
+          {/* Segmented Scope Switch */}
+          <View pointerEvents="auto">
+            <ScopeSwitch scope={scope} onScopeChange={handleScopeChange} />
+          </View>
+
+          {/* Create Button */}
+          <View style={styles.headerSideSpacer} pointerEvents="box-none">
+            {session && (
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={handleCreatePost}
+                accessibilityRole="button"
+                accessibilityLabel={strings.craves.createPost}
+                style={[
+                  styles.createButton,
+                  {
+                    backgroundColor: colors.primary,
+                    borderRadius: radius.full,
+                  },
+                ]}
+              >
+                <Ionicons name="add" size={24} color={colors.mediaText} />
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+
+        {/* Location Banner (shown when location is denied and not dismissed) */}
+        {location.status === 'denied' && !isBannerDismissed && (
+          <View
+            style={[
+              styles.bannerContainer,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                borderRadius: radius.md,
+                marginTop: spacing.xs,
+                paddingHorizontal: spacing.sm,
+                paddingVertical: spacing.xs,
+              },
+            ]}
+            pointerEvents="auto"
+          >
+            <Ionicons
+              name="location-outline"
+              size={16}
+              color={colors.primary}
+              style={{ marginRight: spacing.xs }}
+            />
+            <Text
+              style={[
+                styles.bannerText,
+                {
+                  color: colors.text,
+                  fontFamily: typography.fontFamily.medium,
+                  fontSize: typography.sizes.xs,
+                  flex: 1,
+                },
+              ]}
+              numberOfLines={1}
+            >
+              {strings.craves.locationBanner}
+            </Text>
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={() => Linking.openSettings()}
+              accessibilityRole="button"
+              accessibilityLabel={strings.craves.openSettings}
+              style={{ marginHorizontal: spacing.xs }}
+            >
+              <Text
+                style={{
+                  color: colors.primary,
+                  fontFamily: typography.fontFamily.bold,
+                  fontSize: typography.sizes.xs,
+                }}
+              >
+                {strings.craves.openSettings}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={() => setIsBannerDismissed(true)}
+              accessibilityRole="button"
+              accessibilityLabel={strings.common.close}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Ionicons name="close" size={16} color={colors.textMuted} />
+            </TouchableOpacity>
+          </View>
+        )}
+
+        {/* Offline Banner */}
+        {!isOnline && (
+          <View
+            style={[
+              styles.bannerContainer,
+              {
+                backgroundColor: colors.surfaceSubtle,
+                borderColor: colors.border,
+                borderRadius: radius.md,
+                marginTop: spacing.xs,
+                paddingHorizontal: spacing.sm,
+                paddingVertical: spacing.xs,
+              },
+            ]}
+            pointerEvents="auto"
+          >
+            <Ionicons
+              name="cloud-offline-outline"
+              size={14}
+              color={colors.textMuted}
+              style={{ marginRight: spacing.xs }}
+            />
+            <Text
+              style={[
+                styles.bannerText,
+                {
+                  color: colors.textMuted,
+                  fontFamily: typography.fontFamily.medium,
+                  fontSize: typography.sizes.xs,
+                  flex: 1,
+                },
+              ]}
+              numberOfLines={1}
+            >
+              {strings.craves.offlineNotice}
+            </Text>
+          </View>
+        )}
+      </View>
+
+      {/* Main Feed Container */}
+      <View
+        style={styles.feedContainer}
+        onLayout={e => {
+          const { height } = e.nativeEvent.layout;
+          if (height > 0 && Math.abs(height - listHeight) > 1) {
+            setListHeight(height);
+          }
+        }}
+      >
+        {listHeight > 0 && (
+          <FlatList
+            ref={flatListRef}
+            data={items}
+            keyExtractor={keyExtractor}
+            renderItem={renderItem}
+            getItemLayout={getItemLayout}
+            snapToInterval={listHeight}
+            snapToAlignment="start"
+            decelerationRate="fast"
+            disableIntervalMomentum={true}
+            showsVerticalScrollIndicator={false}
+            windowSize={3}
+            maxToRenderPerBatch={2}
+            initialNumToRender={1}
+            removeClippedSubviews={Platform.OS === 'android' ? false : true}
+            viewabilityConfig={viewabilityConfig}
+            onViewableItemsChanged={onViewableItemsChanged}
+            refreshControl={
+              <RefreshControl
+                refreshing={isRefetching}
+                onRefresh={handleRefresh}
+                tintColor={colors.primary}
+                colors={[colors.primary]}
+              />
+            }
+            ListEmptyComponent={ListEmptyComponent}
+            ListFooterComponent={ListFooterComponent}
+          />
+        )}
+      </View>
+
+      {/* Favourites Bottom Sheet */}
+      <FavouriteSheet
+        visible={favouriteSheetVisible}
+        placeId={selectedPlace?.id ?? null}
+        placeName={selectedPlace?.name}
+        currentListType={selectedPlace ? favouriteMap?.[selectedPlace.id] : null}
+        onClose={() => setFavouriteSheetVisible(false)}
+        onSelect={handleSaveSelect}
+        onRemove={handleSaveRemove}
+      />
+    </View>
+  );
+});
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    position: 'relative',
+  },
+  floatingHeader: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 30,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  headerSideSpacer: {
+    width: 40,
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+  },
+  createButton: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bannerContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  bannerText: {
+    marginRight: 4,
+  },
+  feedContainer: {
+    flex: 1,
+  },
+  footerContainer: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  caughtUpText: {
+    letterSpacing: 0.2,
+  },
+  emptyContainer: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  emptyTitle: {
+    textAlign: 'center',
+  },
+  emptyMessage: {
+    maxWidth: 280,
+  },
+  emptyButtonsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  actionButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionButtonText: {
+    letterSpacing: 0.2,
+  },
+});

@@ -1,27 +1,12 @@
-export interface FoodCrave {
-  id: string;
-  creatorId: string;
-  creatorName: string;
-  creatorAvatar: string;
-  videoUrl: string;
-  thumbnailUrl: string;
-  caption: string;
-  placeId: string;
-  placeName: string;
-  likesCount: number;
-  commentsCount: number;
-}
+import { CravesFeedItem, CravesFeedScope, GetCravesFeedParams } from '@/types/database';
 
-export interface FoodCraveQuery {
-  page: number;
-  pageSize: number;
-  tag?: string;
-}
+export type { CravesFeedItem, CravesFeedScope, GetCravesFeedParams };
 
-export interface PaginatedResponse<T> {
-  data: T[];
-  page: number;
-  pageSize: number;
-  hasMore: boolean;
-  total: number;
+export interface FeedItemProps {
+  item: CravesFeedItem;
+  isActive: boolean;
+  itemHeight: number;
+  onOpenPlace: (placeId: string) => void;
+  onOpenPost: (postId: string) => void;
+  onOpenFavouriteSheet: (placeId: string, placeName: string) => void;
 }

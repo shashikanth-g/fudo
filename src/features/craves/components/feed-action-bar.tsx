@@ -1,0 +1,196 @@
+import React, { memo, useCallback } from 'react';
+import {
+  Share,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { strings } from '@/config';
+import { useFavouriteMap } from '@/features/favourites';
+import { useTheme } from '@/theme';
+import { CravesFeedItem } from '../types';
+import { openPlaceDirections } from '../utils/navigation';
+
+export interface FeedActionBarProps {
+  item: CravesFeedItem;
+  onOpenFavouriteSheet: (placeId: string, placeName: string) => void;
+}
+
+export const FeedActionBar = memo(function FeedActionBar({
+  item,
+  onOpenFavouriteSheet,
+}: FeedActionBarProps) {
+  const { colors, radius, spacing, typography } = useTheme();
+  const { data: favouriteMap } = useFavouriteMap();
+
+  const isSaved = Boolean(favouriteMap?.[item.place_id]);
+
+  const handleSave = useCallback(() => {
+    onOpenFavouriteSheet(item.place_id, item.place_name);
+  }, [item.place_id, item.place_name, onOpenFavouriteSheet]);
+
+  const handleNavigate = useCallback(() => {
+    void openPlaceDirections(item.place_lat, item.place_lng);
+  }, [item.place_lat, item.place_lng]);
+
+  const handleShare = useCallback(async () => {
+    const dishOrPlace = item.dish_name ? item.dish_name : item.place_name;
+    const message = strings.craves.shareMessage
+      .replace('{item}', dishOrPlace)
+      .replace('{place}', item.place_name);
+
+    try {
+      await Share.share({ message });
+    } catch {
+      // User dismissed or share aborted
+    }
+  }, [item.dish_name, item.place_name]);
+
+  return (
+    <View style={[styles.container, { gap: spacing.lg }]}>
+      {/* Save Button */}
+      <TouchableOpacity
+        activeOpacity={0.75}
+        onPress={handleSave}
+        accessibilityRole="button"
+        accessibilityLabel={
+          isSaved ? strings.craves.savedAction : strings.craves.saveAction
+        }
+        style={styles.actionButtonWrapper}
+      >
+        <View
+          style={[
+            styles.iconCircle,
+            {
+              backgroundColor: colors.mediaActionBg,
+              borderRadius: radius.full,
+              width: 44,
+              height: 44,
+            },
+          ]}
+        >
+          <Ionicons
+            name={isSaved ? 'heart' : 'heart-outline'}
+            size={24}
+            color={isSaved ? colors.primary : colors.mediaText}
+          />
+        </View>
+        <Text
+          style={[
+            styles.actionLabel,
+            {
+              color: colors.mediaText,
+              fontFamily: typography.fontFamily.medium,
+              fontSize: typography.sizes.xs,
+              marginTop: 4,
+            },
+          ]}
+        >
+          {isSaved ? strings.craves.savedAction : strings.craves.saveAction}
+        </Text>
+      </TouchableOpacity>
+
+      {/* Navigate Button */}
+      <TouchableOpacity
+        activeOpacity={0.75}
+        onPress={handleNavigate}
+        accessibilityRole="button"
+        accessibilityLabel={strings.craves.directionsAction}
+        style={styles.actionButtonWrapper}
+      >
+        <View
+          style={[
+            styles.iconCircle,
+            {
+              backgroundColor: colors.mediaActionBg,
+              borderRadius: radius.full,
+              width: 44,
+              height: 44,
+            },
+          ]}
+        >
+          <Ionicons
+            name="navigate-outline"
+            size={22}
+            color={colors.mediaText}
+          />
+        </View>
+        <Text
+          style={[
+            styles.actionLabel,
+            {
+              color: colors.mediaText,
+              fontFamily: typography.fontFamily.medium,
+              fontSize: typography.sizes.xs,
+              marginTop: 4,
+            },
+          ]}
+        >
+          {strings.craves.directionsAction}
+        </Text>
+      </TouchableOpacity>
+
+      {/* Share Button */}
+      <TouchableOpacity
+        activeOpacity={0.75}
+        onPress={handleShare}
+        accessibilityRole="button"
+        accessibilityLabel={strings.craves.shareAction}
+        style={styles.actionButtonWrapper}
+      >
+        <View
+          style={[
+            styles.iconCircle,
+            {
+              backgroundColor: colors.mediaActionBg,
+              borderRadius: radius.full,
+              width: 44,
+              height: 44,
+            },
+          ]}
+        >
+          <Ionicons
+            name="share-social-outline"
+            size={22}
+            color={colors.mediaText}
+          />
+        </View>
+        <Text
+          style={[
+            styles.actionLabel,
+            {
+              color: colors.mediaText,
+              fontFamily: typography.fontFamily.medium,
+              fontSize: typography.sizes.xs,
+              marginTop: 4,
+            },
+          ]}
+        >
+          {strings.craves.shareAction}
+        </Text>
+      </TouchableOpacity>
+    </View>
+  );
+});
+
+const styles = StyleSheet.create({
+  container: {
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+  },
+  actionButtonWrapper: {
+    alignItems: 'center',
+  },
+  iconCircle: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionLabel: {
+    textShadowColor: 'rgba(0, 0, 0, 0.6)',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+  },
+});
+

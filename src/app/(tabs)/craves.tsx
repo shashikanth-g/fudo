@@ -1,6 +1,6 @@
 import React from 'react';
-import { CravesPlaceholder } from '@/features/craves/components/craves-placeholder';
+import { CravesScreen as CravesScreenContent } from '@/features/craves';
 
 export default function CravesScreen() {
-  return <CravesPlaceholder />;
+  return <CravesScreenContent />;
 }
