@@ -782,6 +782,106 @@ from public.get_craves_feed(
 
 ---
 
+## 022: Post Likes, Comments, Engagement Counters & Feed Personalization (`022_likes_comments.sql`)
+
+Migration 022 implements social engagement features for community posts: liking posts, posting comments, rate limiting abuse prevention, robust counter synchronisation, and personalised feed flags.
+
+### 1. Schema & Security Architecture
+
+#### `public.post_likes`
+- **Primary Key**: `(user_id, post_id)` ensuring a user can like a post at most once.
+- **Foreign Keys**: `user_id` $\rightarrow$ `profiles.id` (ON DELETE CASCADE), `post_id` $\rightarrow$ `posts.id` (ON DELETE CASCADE).
+- **Index**: `idx_post_likes_post_id` on `post_id` for count and lookup performance.
+- **RLS Policies**:
+  - `post_likes_select`: Users can select their own likes (`user_id = auth.uid()`) or admins.
+  - `post_likes_insert`: Authenticated users can insert with `user_id = auth.uid()`.
+  - `post_likes_delete`: Users can delete their own likes (`user_id = auth.uid()`) or admins.
+- **Triggers**:
+  - `check_like_post_trigger` (`BEFORE INSERT`, security invoker): Ensures target post exists and has `status = 'active'`.
+  - `limit_likes_trigger` (`BEFORE INSERT`, security invoker): Enforces a rate limit of 200 likes per hour per user.
+
+#### `public.post_comments`
+- **Columns**: `id`, `post_id`, `user_id`, `body` (1-500 trimmed characters), `status` (`'active' | 'hidden' | 'removed'`), `created_at`.
+- **Indexes**:
+  - `idx_post_comments_post_active` on `(post_id, created_at desc) where status = 'active'`.
+  - `idx_post_comments_user_created` on `(user_id, created_at desc)`.
+- **RLS Policies**:
+  - `post_comments_select`: Select where `status = 'active' or user_id = auth.uid() or is_admin()`, and the post row is visible under posts RLS.
+  - `post_comments_insert`: Authenticated users with `user_id = auth.uid()` and `status = 'active'`.
+  - `post_comments_delete`: Comment author (`user_id = auth.uid()`), post owner (`posts.user_id = auth.uid()`), or admin.
+  - No client update policy (comments are immutable).
+- **Triggers**:
+  - `check_comment_post_trigger` (`BEFORE INSERT`, security invoker): Ensures target post exists and is active.
+  - `limit_comments_trigger` (`BEFORE INSERT`, security invoker): Enforces a rate limit of 30 comments per hour per user.
+  - `normalize_comment_trigger` (`BEFORE INSERT`, security invoker): Trims whitespace and prevents empty comments.
+  - `protect_comment_columns_trigger` (`BEFORE UPDATE`, security invoker): Blocks non-admin comment editing.
+
+### 2. Counter Design (`posts.like_count` & `posts.comment_count`)
+
+Rather than fragile delta increments (`count + 1` / `count - 1`), counters use exact recomputation triggers:
+- **`update_post_like_count()`**:
+  - `AFTER INSERT OR DELETE ON public.post_likes`
+  - Recomputes `posts.like_count = (select count(*)::int from public.post_likes where post_id = affected_post_id)`.
+  - Executes as `SECURITY DEFINER` with `search_path = ''`.
+  - Skips gracefully during cascade deletion if the post row has already been removed.
+- **`update_post_comment_count()`**:
+  - `AFTER INSERT OR DELETE OR UPDATE OF status ON public.post_comments`
+  - Recomputes `posts.comment_count = (select count(*)::int from public.post_comments where post_id = affected_post_id and status = 'active')`.
+  - Executes as `SECURITY DEFINER` with `search_path = ''`.
+  - Handles status changes (e.g. comment hidden or removed) and updates both new and old post IDs if altered.
+
+### 3. Client RPC Functions
+
+All client RPC functions run as `SECURITY INVOKER` with `search_path = public`:
+- **`set_post_like(p_post_id uuid, p_liked boolean) returns int`**:
+  - Toggles like record for the signed-in user (`auth.uid()`).
+  - Returns the post's updated `like_count`.
+- **`add_post_comment(p_post_id uuid, p_body text) returns uuid`**:
+  - Validates authentication and body length (1-500 chars).
+  - Inserts active comment and returns its UUID.
+- **`delete_post_comment(p_comment_id uuid) returns void`**:
+  - Deletes the comment governed by `post_comments_delete` RLS policy.
+- **`get_post_comments(p_post_id uuid, p_page_size int default 20, p_page_offset int default 0)`**:
+  - Returns active comments ordered newest first (`created_at desc, id desc`).
+  - Joins `profiles` for author info (`author_username`, `author_display_name`, `author_avatar_url`, `author_is_verified`).
+  - Computes `is_mine` and `can_delete` flags (both false for anonymous callers).
+  - Available to `anon` and `authenticated` roles.
+
+### 4. Feed Personalization (`liked_by_me`)
+
+Recreates `get_craves_feed()` from Migration 021 with an added final column:
+- **`liked_by_me boolean`**: Evaluates `exists (select 1 from post_likes where user_id = auth.uid() and post_id = po.id)` when signed in (false for anonymous users).
+- Allows the client feed UI to render the active heart state immediately without secondary network requests.
+
+### 5. Testing in SQL Editor
+
+```sql
+-- 1. Test set_post_like
+select public.set_post_like(
+  p_post_id := '00000000-0000-0000-0000-000000000001'::uuid,
+  p_liked := true
+);
+
+-- 2. Test add_post_comment
+select public.add_post_comment(
+  p_post_id := '00000000-0000-0000-0000-000000000001'::uuid,
+  p_body := 'Best butter chicken in town! Highly recommend.'
+);
+
+-- 3. Test get_post_comments
+select comment_id, author_username, body, is_mine, can_delete, created_at
+from public.get_post_comments(
+  p_post_id := '00000000-0000-0000-0000-000000000001'::uuid,
+  p_page_size := 10
+);
+
+-- 4. Test get_craves_feed with liked_by_me
+select post_id, place_name, like_count, comment_count, liked_by_me, feed_score
+from public.get_craves_feed(p_scope := 'all', p_page_size := 5);
+```
+
+---
+
 ## 🧹 Cleaning Up Seed Data
 
 To remove all sample seed records without affecting user data or table structures, execute in the SQL Editor:

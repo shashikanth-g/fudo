@@ -679,6 +679,82 @@ export interface CravesFeedItem {
   comment_count: number;
   created_at: string;
   feed_score: number;
+  liked_by_me: boolean;
+}
+
+/**
+ * 022_likes_comments.sql Types
+ */
+
+export interface PostLike {
+  user_id: string;
+  post_id: string;
+  created_at: string;
+}
+
+export interface PostLikesTable {
+  Row: PostLike;
+  Insert: Omit<PostLike, 'created_at'> & { created_at?: string };
+  Update: Partial<Omit<PostLike, 'user_id' | 'post_id'>>;
+}
+
+export type PostCommentStatus = 'active' | 'hidden' | 'removed';
+
+export interface PostComment {
+  id: string;
+  post_id: string;
+  user_id: string;
+  body: string;
+  status: PostCommentStatus;
+  created_at: string;
+}
+
+export interface PostCommentInsert {
+  id?: string;
+  post_id: string;
+  user_id: string;
+  body: string;
+  status?: PostCommentStatus;
+  created_at?: string;
+}
+
+export interface PostCommentsTable {
+  Row: PostComment;
+  Insert: PostCommentInsert;
+  Update: Partial<PostCommentInsert>;
+}
+
+export interface PostCommentItem {
+  comment_id: string;
+  author_id: string;
+  author_username: string | null;
+  author_display_name: string | null;
+  author_avatar_url: string | null;
+  author_is_verified: boolean;
+  body: string;
+  created_at: string;
+  is_mine: boolean;
+  can_delete: boolean;
+}
+
+export interface SetPostLikeParams {
+  p_post_id: string;
+  p_liked: boolean;
+}
+
+export interface AddPostCommentParams {
+  p_post_id: string;
+  p_body: string;
+}
+
+export interface DeletePostCommentParams {
+  p_comment_id: string;
+}
+
+export interface GetPostCommentsParams {
+  p_post_id: string;
+  p_page_size?: number;
+  p_page_offset?: number;
 }
 
 
