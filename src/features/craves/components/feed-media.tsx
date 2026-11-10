@@ -14,16 +14,19 @@ import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Ionicons } from '@expo/vector-icons';
 import { strings } from '@/config';
+import { HeartBurst } from '@/features/engagement';
 import { useTheme } from '@/theme';
 import { CravesFeedItem } from '../types';
 import { useSharedSound } from '../utils/sound-store';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const DOUBLE_TAP_DELAY = 250;
 
 interface ActiveVideoPlayerProps {
   videoUri: string;
   isMuted: boolean;
   isPlaybackAllowed: boolean;
+  onTapVideo: (togglePlay: () => void) => void;
 }
 
 /**
@@ -34,6 +37,7 @@ function ActiveVideoPlayer({
   videoUri,
   isMuted,
   isPlaybackAllowed,
+  onTapVideo,
 }: ActiveVideoPlayerProps) {
   const { colors, radius } = useTheme();
   const [isUserPaused, setIsUserPaused] = useState(false);
@@ -64,13 +68,13 @@ function ActiveVideoPlayer({
     }
   }, [isPlaybackAllowed, isUserPaused]);
 
-  const handleTogglePlay = useCallback(() => {
+  const togglePlay = useCallback(() => {
     setIsUserPaused(prev => !prev);
   }, []);
 
   return (
     <TouchableWithoutFeedback
-      onPress={handleTogglePlay}
+      onPress={() => onTapVideo(togglePlay)}
       accessibilityRole="button"
       accessibilityLabel={!isUserPaused ? strings.craves.pause : strings.craves.play}
     >
@@ -108,6 +112,7 @@ export interface FeedMediaProps {
   isPlaybackAllowed: boolean;
   itemHeight: number;
   onOpenPost: (postId: string) => void;
+  onDoubleTapLike?: () => void;
 }
 
 export const FeedMedia = memo(function FeedMedia({
@@ -116,10 +121,64 @@ export const FeedMedia = memo(function FeedMedia({
   isPlaybackAllowed,
   itemHeight,
   onOpenPost,
+  onDoubleTapLike,
 }: FeedMediaProps) {
   const { colors, radius, spacing, typography } = useTheme();
   const { isMuted, toggleMute } = useSharedSound();
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
+  const [heartBurstVisible, setHeartBurstVisible] = useState(false);
+
+  const lastTapRef = useRef<number>(0);
+  const singleTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Clean up timer on unmount
+  useEffect(() => {
+    return () => {
+      if (singleTapTimerRef.current) {
+        clearTimeout(singleTapTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Shared single/double tap handler
+  const handleTap = useCallback(
+    (singleTapAction: () => void) => {
+      const now = Date.now();
+      if (now - lastTapRef.current < DOUBLE_TAP_DELAY) {
+        // Double tap detected! Cancel single tap and trigger heart burst + like
+        if (singleTapTimerRef.current) {
+          clearTimeout(singleTapTimerRef.current);
+          singleTapTimerRef.current = null;
+        }
+        lastTapRef.current = 0;
+        setHeartBurstVisible(true);
+        onDoubleTapLike?.();
+      } else {
+        // First tap: record timestamp and schedule single tap action
+        lastTapRef.current = now;
+        if (singleTapTimerRef.current) {
+          clearTimeout(singleTapTimerRef.current);
+        }
+        singleTapTimerRef.current = setTimeout(() => {
+          singleTapAction();
+          singleTapTimerRef.current = null;
+          lastTapRef.current = 0;
+        }, DOUBLE_TAP_DELAY);
+      }
+    },
+    [onDoubleTapLike]
+  );
+
+  const handleVideoTap = useCallback(
+    (togglePlay: () => void) => {
+      handleTap(togglePlay);
+    },
+    [handleTap]
+  );
+
+  const handlePhotoTap = useCallback(() => {
+    handleTap(() => onOpenPost(item.post_id));
+  }, [handleTap, onOpenPost, item.post_id]);
 
   const handlePhotoScroll = useCallback(
     (e: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -145,14 +204,19 @@ export const FeedMedia = memo(function FeedMedia({
               videoUri={item.media_urls[0]}
               isMuted={isMuted}
               isPlaybackAllowed={isPlaybackAllowed}
+              onTapVideo={handleVideoTap}
             />
           ) : (
-            <Image
-              source={{ uri: thumbnailUrl }}
-              style={StyleSheet.absoluteFill}
-              contentFit="cover"
-              transition={200}
-            />
+            <TouchableWithoutFeedback onPress={() => handleTap(() => {})}>
+              <View style={StyleSheet.absoluteFill}>
+                <Image
+                  source={{ uri: thumbnailUrl }}
+                  style={StyleSheet.absoluteFill}
+                  contentFit="cover"
+                  transition={200}
+                />
+              </View>
+            </TouchableWithoutFeedback>
           )}
 
           {/* Sound Mute/Unmute Toggle Button */}
@@ -182,16 +246,18 @@ export const FeedMedia = memo(function FeedMedia({
         <View style={StyleSheet.absoluteFill}>
           {item.media_urls.length === 1 ? (
             <TouchableWithoutFeedback
-              onPress={() => onOpenPost(item.post_id)}
+              onPress={handlePhotoTap}
               accessibilityRole="button"
               accessibilityLabel={item.place_name}
             >
-              <Image
-                source={{ uri: item.media_urls[0] }}
-                style={StyleSheet.absoluteFill}
-                contentFit="cover"
-                transition={200}
-              />
+              <View style={StyleSheet.absoluteFill}>
+                <Image
+                  source={{ uri: item.media_urls[0] }}
+                  style={StyleSheet.absoluteFill}
+                  contentFit="cover"
+                  transition={200}
+                />
+              </View>
             </TouchableWithoutFeedback>
           ) : (
             <>
@@ -204,16 +270,18 @@ export const FeedMedia = memo(function FeedMedia({
                 onMomentumScrollEnd={handlePhotoScroll}
                 renderItem={({ item: photoUri }) => (
                   <TouchableWithoutFeedback
-                    onPress={() => onOpenPost(item.post_id)}
+                    onPress={handlePhotoTap}
                     accessibilityRole="button"
                     accessibilityLabel={item.place_name}
                   >
-                    <Image
-                      source={{ uri: photoUri }}
-                      style={{ width: SCREEN_WIDTH, height: itemHeight }}
-                      contentFit="cover"
-                      transition={200}
-                    />
+                    <View style={{ width: SCREEN_WIDTH, height: itemHeight }}>
+                      <Image
+                        source={{ uri: photoUri }}
+                        style={{ width: SCREEN_WIDTH, height: itemHeight }}
+                        contentFit="cover"
+                        transition={200}
+                      />
+                    </View>
                   </TouchableWithoutFeedback>
                 )}
               />
@@ -273,6 +341,12 @@ export const FeedMedia = memo(function FeedMedia({
           )}
         </View>
       )}
+
+      {/* Double-tap Heart Burst Animation */}
+      <HeartBurst
+        visible={heartBurstVisible}
+        onAnimationEnd={() => setHeartBurstVisible(false)}
+      />
     </View>
   );
 });

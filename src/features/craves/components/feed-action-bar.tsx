@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { strings } from '@/config';
+import { CommentsButton, LikeButton } from '@/features/engagement';
 import { useFavouriteMap } from '@/features/favourites';
 import { useTheme } from '@/theme';
 import { CravesFeedItem } from '../types';
@@ -16,11 +17,15 @@ import { openPlaceDirections } from '../utils/navigation';
 export interface FeedActionBarProps {
   item: CravesFeedItem;
   onOpenFavouriteSheet: (placeId: string, placeName: string) => void;
+  onOpenCommentsSheet: (postId: string, commentCount: number) => void;
+  onToggleLike: (postId: string, liked: boolean) => void;
 }
 
 export const FeedActionBar = memo(function FeedActionBar({
   item,
   onOpenFavouriteSheet,
+  onOpenCommentsSheet,
+  onToggleLike,
 }: FeedActionBarProps) {
   const { colors, radius, spacing, typography } = useTheme();
   const { data: favouriteMap } = useFavouriteMap();
@@ -49,8 +54,24 @@ export const FeedActionBar = memo(function FeedActionBar({
   }, [item.dish_name, item.place_name]);
 
   return (
-    <View style={[styles.container, { gap: spacing.lg }]}>
-      {/* Save Button */}
+    <View style={[styles.container, { gap: spacing.md }]}>
+      {/* 1. Like Button */}
+      <LikeButton
+        postId={item.post_id}
+        liked={item.liked_by_me}
+        likeCount={item.like_count}
+        onPress={() => onToggleLike(item.post_id, !item.liked_by_me)}
+        layout="vertical"
+      />
+
+      {/* 2. Comments Button */}
+      <CommentsButton
+        commentCount={item.comment_count}
+        onPress={() => onOpenCommentsSheet(item.post_id, item.comment_count)}
+        layout="vertical"
+      />
+
+      {/* 3. Save Bookmark Button (Changed from heart to bookmark) */}
       <TouchableOpacity
         activeOpacity={0.75}
         onPress={handleSave}
@@ -72,7 +93,7 @@ export const FeedActionBar = memo(function FeedActionBar({
           ]}
         >
           <Ionicons
-            name={isSaved ? 'heart' : 'heart-outline'}
+            name={isSaved ? 'bookmark' : 'bookmark-outline'}
             size={24}
             color={isSaved ? colors.primary : colors.mediaText}
           />
@@ -92,7 +113,7 @@ export const FeedActionBar = memo(function FeedActionBar({
         </Text>
       </TouchableOpacity>
 
-      {/* Navigate Button */}
+      {/* 4. Navigate Directions Button */}
       <TouchableOpacity
         activeOpacity={0.75}
         onPress={handleNavigate}
@@ -113,7 +134,7 @@ export const FeedActionBar = memo(function FeedActionBar({
         >
           <Ionicons
             name="navigate-outline"
-            size={22}
+            size={24}
             color={colors.mediaText}
           />
         </View>
@@ -132,7 +153,7 @@ export const FeedActionBar = memo(function FeedActionBar({
         </Text>
       </TouchableOpacity>
 
-      {/* Share Button */}
+      {/* 5. Share Button */}
       <TouchableOpacity
         activeOpacity={0.75}
         onPress={handleShare}
@@ -151,11 +172,7 @@ export const FeedActionBar = memo(function FeedActionBar({
             },
           ]}
         >
-          <Ionicons
-            name="share-social-outline"
-            size={22}
-            color={colors.mediaText}
-          />
+          <Ionicons name="share-outline" size={24} color={colors.mediaText} />
         </View>
         <Text
           style={[
@@ -178,19 +195,18 @@ export const FeedActionBar = memo(function FeedActionBar({
 const styles = StyleSheet.create({
   container: {
     alignItems: 'center',
-    justifyContent: 'flex-end',
+    justifyContent: 'center',
   },
   actionButtonWrapper: {
     alignItems: 'center',
+    justifyContent: 'center',
   },
   iconCircle: {
     alignItems: 'center',
     justifyContent: 'center',
   },
   actionLabel: {
-    textShadowColor: 'rgba(0, 0, 0, 0.6)',
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 3,
+    textAlign: 'center',
+    letterSpacing: 0.2,
   },
 });
-

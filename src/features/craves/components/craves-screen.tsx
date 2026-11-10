@@ -16,6 +16,7 @@ import { Href, useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { strings } from '@/config';
 import { useSession } from '@/features/auth';
+import { CommentsSheet, useToggleLike } from '@/features/engagement';
 import {
   FavouriteListType,
   FavouriteSheet,
@@ -125,8 +126,47 @@ export const CravesScreen = memo(function CravesScreen() {
   const [favouriteSheetVisible, setFavouriteSheetVisible] = useState(false);
   const [selectedPlace, setSelectedPlace] = useState<{ id: string; name: string } | null>(null);
 
+  // Comments sheet state
+  const [commentsSheetState, setCommentsSheetState] = useState<{
+    visible: boolean;
+    postId: string | null;
+    count: number;
+  }>({
+    visible: false,
+    postId: null,
+    count: 0,
+  });
+
   const isPlaybackAllowed =
-    isScreenFocused && appState === 'active' && !favouriteSheetVisible;
+    isScreenFocused &&
+    appState === 'active' &&
+    !favouriteSheetVisible &&
+    !commentsSheetState.visible;
+
+  // Toggle Like Mutation
+  const toggleLikeMutation = useToggleLike();
+
+  const handleToggleLike = useCallback(
+    (postId: string, liked: boolean) => {
+      toggleLikeMutation.mutate({ postId, liked });
+    },
+    [toggleLikeMutation]
+  );
+
+  const handleOpenCommentsSheet = useCallback(
+    (postId: string, commentCount: number) => {
+      setCommentsSheetState({
+        visible: true,
+        postId,
+        count: commentCount,
+      });
+    },
+    []
+  );
+
+  const handleCloseCommentsSheet = useCallback(() => {
+    setCommentsSheetState(prev => ({ ...prev, visible: false }));
+  }, []);
 
   // Stable references for onViewableItemsChanged
   const itemsLengthRef = useRef(items.length);
@@ -245,6 +285,8 @@ export const CravesScreen = memo(function CravesScreen() {
           onOpenPlace={handleOpenPlace}
           onOpenPost={handleOpenPost}
           onOpenFavouriteSheet={handleOpenFavouriteSheet}
+          onOpenCommentsSheet={handleOpenCommentsSheet}
+          onToggleLike={handleToggleLike}
         />
       );
     },
@@ -255,6 +297,8 @@ export const CravesScreen = memo(function CravesScreen() {
       handleOpenPlace,
       handleOpenPost,
       handleOpenFavouriteSheet,
+      handleOpenCommentsSheet,
+      handleToggleLike,
     ]
   );
 
@@ -784,6 +828,14 @@ export const CravesScreen = memo(function CravesScreen() {
         onClose={() => setFavouriteSheetVisible(false)}
         onSelect={handleSaveSelect}
         onRemove={handleSaveRemove}
+      />
+
+      {/* Comments Bottom Sheet */}
+      <CommentsSheet
+        visible={commentsSheetState.visible}
+        postId={commentsSheetState.postId}
+        commentCount={commentsSheetState.count}
+        onClose={handleCloseCommentsSheet}
       />
     </View>
   );

@@ -45,8 +45,8 @@ export function CravesSkeleton({ height }: CravesSkeletonProps) {
       accessibilityLabel="Loading craves feed"
     >
       {/* Right action bar placeholder */}
-      <View style={[styles.actionBar, { right: spacing.md, bottom: spacing.xl * 2 }]}>
-        {[1, 2, 3].map(i => (
+      <View style={[styles.actionBar, { right: spacing.md, bottom: spacing.xl + 40 }]}>
+        {[1, 2, 3, 4, 5].map(i => (
           <Animated.View
             key={i}
             style={[
@@ -55,7 +55,7 @@ export function CravesSkeleton({ height }: CravesSkeletonProps) {
                 backgroundColor: colors.surface,
                 borderRadius: radius.full,
                 opacity: opacityAnim,
-                marginBottom: spacing.md,
+                marginBottom: spacing.sm,
               },
             ]}
           />

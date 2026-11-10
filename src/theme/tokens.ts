@@ -18,6 +18,7 @@ export interface ColorPalette {
   mediaText: string;
   mediaTextMuted: string;
   mediaActionBg: string;
+  like: string;
 }
 
 export const lightColors: ColorPalette = {
@@ -40,6 +41,7 @@ export const lightColors: ColorPalette = {
   mediaText: '#FFFFFF',
   mediaTextMuted: 'rgba(255, 255, 255, 0.78)',
   mediaActionBg: 'rgba(0, 0, 0, 0.42)',
+  like: '#FF3B30',
 };
 
 export const darkColors: ColorPalette = {
@@ -62,6 +64,7 @@ export const darkColors: ColorPalette = {
   mediaText: '#FFFFFF',
   mediaTextMuted: 'rgba(255, 255, 255, 0.78)',
   mediaActionBg: 'rgba(0, 0, 0, 0.55)',
+  like: '#FF453A',
 };
 
 export const spacing = {

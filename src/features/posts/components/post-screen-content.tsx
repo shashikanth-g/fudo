@@ -17,6 +17,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { Avatar, Button, TextField } from '@/components';
 import { POST_MEDIA_CONFIG, strings } from '@/config';
 import { useSession } from '@/features/auth';
+import {
+  CommentsButton,
+  CommentsSheet,
+  LikeButton,
+  usePostLikeState,
+  useToggleLike,
+} from '@/features/engagement';
 import { useTheme } from '@/theme';
 import { useDeletePost, usePost, useUpdatePost } from '../hooks';
 import { PostMedia } from './post-media';
@@ -74,6 +81,11 @@ export const PostScreenContent = memo(function PostScreenContent({
   const [editDishName, setEditDishName] = useState('');
 
   const isMyPost = Boolean(user && post && post.user_id === user.id);
+
+  // Likes & Comments State
+  const { data: isLiked = false } = usePostLikeState(id);
+  const toggleLikeMutation = useToggleLike();
+  const [isCommentsSheetOpen, setIsCommentsSheetOpen] = useState(false);
 
   const timeAgo = useMemo(() => {
     return post ? formatTimeAgo(post.created_at) : '';
@@ -297,8 +309,38 @@ export const PostScreenContent = memo(function PostScreenContent({
           mediaUrls={post.media_urls}
           thumbnailUrl={post.thumbnail_url}
           aspectRatio={1}
-          paused={!isScreenFocused}
+          paused={!isScreenFocused || isCommentsSheetOpen}
         />
+
+        {/* Engagement Action Bar */}
+        <View
+          style={[
+            styles.engagementBar,
+            {
+              borderBottomColor: colors.border,
+              paddingHorizontal: spacing.lg,
+              paddingVertical: spacing.sm,
+            },
+          ]}
+        >
+          <LikeButton
+            postId={id}
+            liked={isLiked}
+            likeCount={post.like_count}
+            onPress={() => toggleLikeMutation.mutate({ postId: id, liked: !isLiked })}
+            layout="horizontal"
+            iconColor={colors.text}
+            textColor={colors.textMuted}
+          />
+          <CommentsButton
+            commentCount={post.comment_count}
+            onPress={() => setIsCommentsSheetOpen(true)}
+            layout="horizontal"
+            iconColor={colors.text}
+            textColor={colors.textMuted}
+            style={{ marginLeft: spacing.lg }}
+          />
+        </View>
 
         {/* Post Info Section */}
         <View style={[styles.infoSection, { padding: spacing.lg }]}>
@@ -529,6 +571,14 @@ export const PostScreenContent = memo(function PostScreenContent({
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      {/* Comments Bottom Sheet */}
+      <CommentsSheet
+        visible={isCommentsSheetOpen}
+        postId={id}
+        commentCount={post.comment_count}
+        onClose={() => setIsCommentsSheetOpen(false)}
+      />
     </View>
   );
 });
@@ -536,6 +586,11 @@ export const PostScreenContent = memo(function PostScreenContent({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  engagementBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   centerContainer: {
     flex: 1,

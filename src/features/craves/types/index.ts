@@ -9,4 +9,6 @@ export interface FeedItemProps {
   onOpenPlace: (placeId: string) => void;
   onOpenPost: (postId: string) => void;
   onOpenFavouriteSheet: (placeId: string, placeName: string) => void;
+  onOpenCommentsSheet: (postId: string, commentCount: number) => void;
+  onToggleLike: (postId: string, liked: boolean) => void;
 }

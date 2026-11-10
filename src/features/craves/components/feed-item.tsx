@@ -39,6 +39,8 @@ export const FeedItem = memo(function FeedItem({
   onOpenPlace,
   onOpenPost,
   onOpenFavouriteSheet,
+  onOpenCommentsSheet,
+  onToggleLike,
 }: CravesFeedItemComponentProps) {
   const { colors, radius, spacing, typography } = useTheme();
   const [isCaptionExpanded, setIsCaptionExpanded] = useState(false);
@@ -61,6 +63,10 @@ export const FeedItem = memo(function FeedItem({
       ? `${Number(item.place_rating_avg).toFixed(1)} ★`
       : strings.craves.newRating;
 
+  const handleDoubleTapLike = useCallback(() => {
+    onToggleLike(item.post_id, true);
+  }, [item.post_id, onToggleLike]);
+
   return (
     <View style={[styles.root, { height: itemHeight }]}>
       {/* Background Media: Photos Pager or Active Video */}
@@ -70,13 +76,16 @@ export const FeedItem = memo(function FeedItem({
         isPlaybackAllowed={isPlaybackAllowed}
         itemHeight={itemHeight}
         onOpenPost={onOpenPost}
+        onDoubleTapLike={handleDoubleTapLike}
       />
 
-      {/* Right-Side Action Bar: Heart, Directions, Share */}
+      {/* Right-Side Action Bar: Like, Comments, Save, Directions, Share */}
       <View style={[styles.actionBarContainer, { bottom: spacing.xl + 40, right: spacing.md }]}>
         <FeedActionBar
           item={item}
           onOpenFavouriteSheet={onOpenFavouriteSheet}
+          onOpenCommentsSheet={onOpenCommentsSheet}
+          onToggleLike={onToggleLike}
         />
       </View>
 
