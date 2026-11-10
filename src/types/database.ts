@@ -140,6 +140,12 @@ export interface Follow {
   created_at: string;
 }
 
+export interface FollowsTable {
+  Row: Follow;
+  Insert: Omit<Follow, 'created_at'> & { created_at?: string };
+  Update: Partial<Omit<Follow, 'follower_id' | 'following_id'>>;
+}
+
 /**
  * search_places RPC Parameters (Search v2)
  */
@@ -756,5 +762,74 @@ export interface GetPostCommentsParams {
   p_page_size?: number;
   p_page_offset?: number;
 }
+
+/**
+ * 023_follows_profiles.sql Types
+ */
+
+export interface SetFollowParams {
+  p_user_id: string;
+  p_follow: boolean;
+}
+
+export interface GetPublicProfileParams {
+  p_user_id: string;
+}
+
+export interface PublicProfileResult {
+  id: string;
+  username: string;
+  display_name: string | null;
+  avatar_url: string | null;
+  bio: string | null;
+  account_type: 'user' | 'owner' | string;
+  is_verified: boolean;
+  followers_count: number;
+  following_count: number;
+  posts_count: number;
+  total_yums: number;
+  is_following: boolean;
+  is_me: boolean;
+}
+
+export type FollowListKind = 'followers' | 'following';
+
+export interface GetFollowListParams {
+  p_user_id: string;
+  p_kind: FollowListKind;
+  p_page_size?: number;
+  p_page_offset?: number;
+}
+
+export interface FollowListItem {
+  user_id: string;
+  username: string;
+  display_name: string | null;
+  avatar_url: string | null;
+  account_type: 'user' | 'owner' | string;
+  is_verified: boolean;
+  is_following: boolean;
+  is_me: boolean;
+  followed_at: string;
+}
+
+export interface GetUserPostsParams {
+  p_user_id: string;
+  p_page_size?: number;
+  p_page_offset?: number;
+}
+
+export interface UserPostItem {
+  post_id: string;
+  media_type: 'photo' | 'video';
+  media_urls: string[];
+  thumbnail_url: string | null;
+  place_id: string;
+  place_name: string;
+  like_count: number;
+  comment_count: number;
+  created_at: string;
+}
+
 
 

@@ -33,6 +33,8 @@ Execute the SQL files in `supabase/migrations/` in the following numerical order
 | **19** | [`019_fix_nested_validation.sql`](./migrations/019_fix_nested_validation.sql)       | Nested trigger bypass & field-level validation: fixes account deletion cascades and follow count updates across `places`, `profiles`, and `reviews`. Enforces rule: "Validation triggers must skip nested trigger calls (pg_trigger_depth() > 1) and only validate fields that changed." |
 | **20** | [`020_posts.sql`](./migrations/020_posts.sql)                                       | Community posts (photos & videos) for food places: public `post-media` bucket (25 MB limit for videos & photos; JPEG, PNG, WebP, MP4, QuickTime), table `public.posts` (1-5 photos or 1 video with thumbnail), RLS policies, daily 10-post rate limiting, text normalization, column immutability, and media URL validation. |
 | **21** | [`021_craves_feed.sql`](./migrations/021_craves_feed.sql)                           | Craves food discovery feed: partial index on `posts (place_id)` where `status = 'active'`, GiST index on `places (location)`, and `get_craves_feed()` RPC supporting 'nearby' & 'all' scopes, distance calculation, 72-hour half-life engagement scoring, and stable ordering. |
+| **22** | [`022_likes_comments.sql`](./migrations/022_likes_comments.sql)                     | Likes, comments & feed personalization: `post_likes` and `post_comments` tables, strict RLS and counter triggers, rate limiting, and RPCs (`set_post_like`, `add_post_comment`, `delete_post_comment`, `get_post_comments`, `get_craves_feed` with `liked_by_me`). |
+| **23** | [`023_follows_profiles.sql`](./migrations/023_follows_profiles.sql)                 | Follows table hardening, exact counter recomputation (`update_follow_counts`), rate limiting (60/hour), target validation, and profile RPCs (`set_follow`, `get_public_profile`, `get_follow_list`, `get_user_posts`). |
 
 
 ---
@@ -878,6 +880,66 @@ from public.get_post_comments(
 -- 4. Test get_craves_feed with liked_by_me
 select post_id, place_name, like_count, comment_count, liked_by_me, feed_score
 from public.get_craves_feed(p_scope := 'all', p_page_size := 5);
+```
+
+---
+
+## 023: Follows Hardening, Social Graph Triggers & Public Profiles (`023_follows_profiles.sql`)
+
+Migration 023 hardens the social graph on `public.follows`, enforces counter integrity across account deletions, and provides discovery RPCs for user profiles and user posts.
+
+### 1. Follows Table Schema & Triggers
+
+- **`created_at` timestamp**: Ensures `public.follows` has a `timestamptz not null default now()` column.
+- **Composite Indexes**: Adds `(following_id, created_at desc)` and `(follower_id, created_at desc)` for fast paginated listing.
+- **Accurate Counter Recomputation (`update_follow_counts`)**: Replaces simple increment/decrement with an exact `count(*)` recomputation for both `follower_id` and `following_id`. Safe under cascade deletions where one user's profile is deleted (the non-matching update is a harmless no-op).
+- **Target Account Validation (`check_follow_target`)**: `BEFORE INSERT` trigger ensuring the target `following_id` exists in `public.profiles`, raising `'That account does not exist'` otherwise. Bypasses service_role, dashboard, and nested triggers.
+- **Rate Limiting (`limit_follows`)**: `BEFORE INSERT` trigger restricting users to a maximum of 60 follows per rolling hour, raising `'Too many follows, slow down'` when exceeded.
+
+### 2. Social & Profile RPCs
+
+- **`set_follow(p_user_id uuid, p_follow boolean) returns int`**:
+  - Security invoker, authenticated only.
+  - Requires active session (raises `'Not signed in'` with errcode `28000`).
+  - Disallows self-following (`'You cannot follow yourself'`).
+  - Inserts or deletes the follow relationship idempotently and returns the target profile's updated `followers_count`.
+- **`get_public_profile(p_user_id uuid)`**:
+  - Available to `anon` and `authenticated`.
+  - Returns `id`, `username`, `display_name`, `avatar_url`, `bio`, `account_type`, `is_verified`, `followers_count`, `following_count`, `posts_count` (active posts only), `total_yums` (sum of `like_count` on active posts), `is_following` (whether current user follows `p_user_id`), and `is_me`.
+  - Returns zero rows when profile is not found. Never returns private fields or emails.
+- **`get_follow_list(p_user_id uuid, p_kind text, p_page_size int default 20, p_page_offset int default 0)`**:
+  - Available to `anon` and `authenticated`.
+  - `p_kind` must be `'followers'` or `'following'`.
+  - Paginated (page size capped at 30, newest first).
+  - Returns `user_id`, `username`, `display_name`, `avatar_url`, `account_type`, `is_verified`, `is_following`, `is_me`, and `followed_at`.
+- **`get_user_posts(p_user_id uuid, p_page_size int default 18, p_page_offset int default 0)`**:
+  - Available to `anon` and `authenticated`.
+  - Returns active posts for approved places by `p_user_id`, newest first (`created_at desc, id desc`), capped at 30 per page. Subject to Row Level Security.
+
+### 3. Testing in SQL Editor
+
+```sql
+-- 1. Test set_follow
+select public.set_follow(
+  p_user_id := '00000000-0000-0000-0000-000000000002'::uuid,
+  p_follow := true
+);
+
+-- 2. Test get_public_profile
+select * from public.get_public_profile('00000000-0000-0000-0000-000000000002'::uuid);
+
+-- 3. Test get_follow_list (followers)
+select * from public.get_follow_list(
+  p_user_id := '00000000-0000-0000-0000-000000000002'::uuid,
+  p_kind := 'followers',
+  p_page_size := 10
+);
+
+-- 4. Test get_user_posts
+select * from public.get_user_posts(
+  p_user_id := '00000000-0000-0000-0000-000000000002'::uuid,
+  p_page_size := 12
+);
 ```
 
 ---
