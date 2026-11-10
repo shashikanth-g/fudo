@@ -1,9 +1,10 @@
 import React, { memo, useMemo, useState } from 'react';
-import { ScrollView, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { ScrollView, StyleProp, StyleSheet, Text, TouchableOpacity, View, ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Avatar } from '@/components';
 import { strings } from '@/config';
 import { PhotoThumbnail, PhotoViewer } from '@/features/reviews';
+import { useOpenProfile } from '@/features/social';
 import { useTheme } from '@/theme';
 import { GetPlaceReviewsResult } from '@/types/database';
 import { RatingStars } from './rating-stars';
@@ -11,6 +12,7 @@ import { RatingStars } from './rating-stars';
 export interface ReviewItemProps {
   review: GetPlaceReviewsResult;
   isMyReview?: boolean;
+  ownerId?: string | null;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -31,9 +33,11 @@ function formatReviewDate(dateString: string): string {
 export const ReviewItem = memo(function ReviewItem({
   review,
   isMyReview,
+  ownerId,
   style,
 }: ReviewItemProps) {
   const { colors, radius, spacing, typography } = useTheme();
+  const openProfile = useOpenProfile();
 
   const formattedDate = useMemo(() => formatReviewDate(review.created_at), [review.created_at]);
   const formattedReplyDate = useMemo(
@@ -65,78 +69,85 @@ export const ReviewItem = memo(function ReviewItem({
     >
       {/* Reviewer Header Row */}
       <View style={styles.headerRow}>
-        <Avatar
-          url={review.avatar_url}
-          name={displayName}
-          size="sm"
-          accessibilityLabel={`${displayName} avatar`}
-        />
+        <TouchableOpacity
+          activeOpacity={0.7}
+          onPress={() => openProfile(review.user_id)}
+          accessibilityRole="button"
+          accessibilityLabel={`${displayName}, @${review.username}`}
+          style={styles.reviewerTouchable}
+        >
+          <Avatar
+            url={review.avatar_url}
+            name={displayName}
+            size="sm"
+            accessibilityLabel={`${displayName} avatar`}
+          />
 
-
-        {/* User Info */}
-        <View style={[styles.userInfo, { marginLeft: spacing.sm }]}>
-          <View style={styles.nameRow}>
-            <Text
-              numberOfLines={1}
-              style={[
-                styles.displayName,
-                {
-                  color: colors.text,
-                  fontFamily: typography.fontFamily.bold,
-                  fontSize: typography.sizes.sm,
-                },
-              ]}
-            >
-              {displayName}
-            </Text>
-            {review.is_reviewer_verified ? (
-              <Ionicons
-                name="checkmark-circle"
-                size={14}
-                color={colors.primary}
-                style={{ marginLeft: spacing.xs }}
-                accessibilityLabel={strings.place.verifiedBadge}
-              />
-            ) : null}
-            {isMyReview ? (
-              <View
+          {/* User Info */}
+          <View style={[styles.userInfo, { marginLeft: spacing.sm }]}>
+            <View style={styles.nameRow}>
+              <Text
+                numberOfLines={1}
                 style={[
-                  styles.myReviewBadge,
+                  styles.displayName,
                   {
-                    backgroundColor: colors.primaryMuted,
-                    borderRadius: radius.sm,
-                    paddingHorizontal: spacing.xs,
-                    paddingVertical: 1,
-                    marginLeft: spacing.xs,
+                    color: colors.text,
+                    fontFamily: typography.fontFamily.bold,
+                    fontSize: typography.sizes.sm,
                   },
                 ]}
               >
-                <Text
-                  style={{
-                    color: colors.primary,
-                    fontFamily: typography.fontFamily.semiBold,
-                    fontSize: 10,
-                  }}
+                {displayName}
+              </Text>
+              {review.is_reviewer_verified ? (
+                <Ionicons
+                  name="checkmark-circle"
+                  size={14}
+                  color={colors.primary}
+                  style={{ marginLeft: spacing.xs }}
+                  accessibilityLabel={strings.place.verifiedBadge}
+                />
+              ) : null}
+              {isMyReview ? (
+                <View
+                  style={[
+                    styles.myReviewBadge,
+                    {
+                      backgroundColor: colors.primaryMuted,
+                      borderRadius: radius.sm,
+                      paddingHorizontal: spacing.xs,
+                      paddingVertical: 1,
+                      marginLeft: spacing.xs,
+                    },
+                  ]}
                 >
-                  {strings.reviews.yourReviewBadge}
-                </Text>
-              </View>
-            ) : null}
+                  <Text
+                    style={{
+                      color: colors.primary,
+                      fontFamily: typography.fontFamily.semiBold,
+                      fontSize: 10,
+                    }}
+                  >
+                    {strings.reviews.yourReviewBadge}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.username,
+                {
+                  color: colors.textMuted,
+                  fontFamily: typography.fontFamily.regular,
+                  fontSize: typography.sizes.xs,
+                },
+              ]}
+            >
+              @{review.username}
+            </Text>
           </View>
-          <Text
-            numberOfLines={1}
-            style={[
-              styles.username,
-              {
-                color: colors.textMuted,
-                fontFamily: typography.fontFamily.regular,
-                fontSize: typography.sizes.xs,
-              },
-            ]}
-          >
-            @{review.username}
-          </Text>
-        </View>
+        </TouchableOpacity>
 
         {/* Date */}
         {formattedDate ? (
@@ -335,7 +346,12 @@ export const ReviewItem = memo(function ReviewItem({
           ]}
         >
           <View style={styles.ownerReplyHeader}>
-            <View style={styles.ownerBadgeRow}>
+            <TouchableOpacity
+              activeOpacity={0.7}
+              disabled={!ownerId}
+              onPress={() => ownerId && openProfile(ownerId)}
+              style={styles.ownerBadgeRow}
+            >
               <Avatar
                 name={strings.place.ownerReply}
                 size={18}
@@ -353,7 +369,7 @@ export const ReviewItem = memo(function ReviewItem({
               >
                 {strings.place.ownerReply}
               </Text>
-            </View>
+            </TouchableOpacity>
             {formattedReplyDate ? (
               <Text
                 style={[
@@ -420,6 +436,11 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   initialsText: {},
+  reviewerTouchable: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flex: 1,
+  },
   userInfo: {
     flex: 1,
   },

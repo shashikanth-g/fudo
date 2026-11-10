@@ -20,10 +20,12 @@ import { useProfile, useSession } from '@/features/auth';
 import { useMyOwnedPlaces } from '@/features/owner';
 import {
   PostGridItem,
+  PostGridItemData,
   PostWithPlace,
   useMyPostCount,
   useMyPosts,
 } from '@/features/posts';
+import { usePublicProfile } from '@/features/social';
 import { useTheme } from '@/theme';
 
 export function ProfileScreen() {
@@ -34,6 +36,7 @@ export function ProfileScreen() {
   const { isAdmin, refetch: refetchIsAdmin } = useIsAdmin();
   const { data: ownedPlaces = [], refetch: refetchOwnedPlaces } = useMyOwnedPlaces();
   const { data: postCount, refetch: refetchPostCount } = useMyPostCount();
+  const { data: publicProfile, refetch: refetchPublicProfile } = usePublicProfile(profile?.id);
   const {
     data: postsData,
     isLoading: isPostsLoading,
@@ -51,7 +54,8 @@ export function ProfileScreen() {
     refetchOwnedPlaces();
     refetchPostCount();
     refetchPosts();
-  }, [refetchIsAdmin, refetchOwnedPlaces, refetchPostCount, refetchPosts]);
+    refetchPublicProfile();
+  }, [refetchIsAdmin, refetchOwnedPlaces, refetchPostCount, refetchPosts, refetchPublicProfile]);
 
   const handleRefresh = React.useCallback(async () => {
     setRefreshing(true);
@@ -62,11 +66,12 @@ export function ProfileScreen() {
         refetchOwnedPlaces(),
         refetchPosts(),
         refetchPostCount(),
+        refetchPublicProfile(),
       ]);
     } finally {
       setRefreshing(false);
     }
-  }, [refetch, refetchIsAdmin, refetchOwnedPlaces, refetchPosts, refetchPostCount]);
+  }, [refetch, refetchIsAdmin, refetchOwnedPlaces, refetchPosts, refetchPostCount, refetchPublicProfile]);
 
   const posts = React.useMemo(() => {
     return postsData?.pages.flatMap((page) => page) ?? [];
@@ -75,8 +80,9 @@ export function ProfileScreen() {
   const cellSize = windowWidth / 3;
 
   const handlePostPress = React.useCallback(
-    (post: PostWithPlace) => {
-      router.push(`/post/${post.id}` as Href);
+    (post: PostGridItemData) => {
+      const postId = 'post_id' in post ? post.post_id : post.id;
+      router.push(`/post/${postId}` as Href);
     },
     [router]
   );
@@ -430,7 +436,13 @@ export function ProfileScreen() {
 
           <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
 
-          <View style={styles.statColumn}>
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={() => router.push(`/user/${profile.id}/followers` as Href)}
+            accessibilityRole="button"
+            accessibilityLabel={`${strings.profile.stats.followers}, ${profile.followers_count}`}
+            style={styles.statColumn}
+          >
             <Text
               style={[
                 styles.statValue,
@@ -456,11 +468,17 @@ export function ProfileScreen() {
             >
               {strings.profile.stats.followers}
             </Text>
-          </View>
+          </TouchableOpacity>
 
           <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
 
-          <View style={styles.statColumn}>
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={() => router.push(`/user/${profile.id}/following` as Href)}
+            accessibilityRole="button"
+            accessibilityLabel={`${strings.profile.stats.following}, ${profile.following_count}`}
+            style={styles.statColumn}
+          >
             <Text
               style={[
                 styles.statValue,
@@ -486,7 +504,7 @@ export function ProfileScreen() {
             >
               {strings.profile.stats.following}
             </Text>
-          </View>
+          </TouchableOpacity>
 
           <View style={[styles.statDivider, { backgroundColor: colors.border }]} />
 
@@ -501,7 +519,7 @@ export function ProfileScreen() {
                 },
               ]}
             >
-              0
+              {publicProfile?.total_yums ?? 0}
             </Text>
             <Text
               style={[

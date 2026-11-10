@@ -81,6 +81,9 @@ function RootNavigation({ fontsLoaded }: { fontsLoaded: boolean }) {
           options={{ presentation: 'modal', headerShown: false }}
         />
         <Stack.Screen name="post/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="user/[id]/index" options={{ headerShown: false }} />
+        <Stack.Screen name="user/[id]/followers" options={{ headerShown: false }} />
+        <Stack.Screen name="user/[id]/following" options={{ headerShown: false }} />
         <Stack.Screen name="add-place/index" options={{ headerShown: false }} />
         <Stack.Screen name="my-places" options={{ headerShown: false }} />
         <Stack.Screen name="suggest-place" options={{ headerShown: false }} />

@@ -16,11 +16,13 @@ import { formatTimeAgo } from '../utils';
 export interface CommentItemProps {
   comment: PostCommentItem;
   onDelete: (commentId: string) => void;
+  onPressAuthor?: (userId: string) => void;
 }
 
 export const CommentItem = memo(function CommentItem({
   comment,
   onDelete,
+  onPressAuthor,
 }: CommentItemProps) {
   const { colors, spacing, typography } = useTheme();
 
@@ -45,16 +47,29 @@ export const CommentItem = memo(function CommentItem({
 
   return (
     <View style={[styles.container, { paddingHorizontal: spacing.md, paddingVertical: spacing.sm }]}>
-      <Avatar
-        url={comment.author_avatar_url}
-        name={authorName}
-        size="sm"
-      />
+      <TouchableOpacity
+        activeOpacity={0.7}
+        disabled={!onPressAuthor}
+        onPress={() => onPressAuthor?.(comment.author_id)}
+        accessibilityRole="button"
+        accessibilityLabel={`${authorName} avatar`}
+      >
+        <Avatar
+          url={comment.author_avatar_url}
+          name={authorName}
+          size="sm"
+        />
+      </TouchableOpacity>
 
       <View style={[styles.contentWrapper, { marginLeft: spacing.sm }]}>
         {/* Author metadata header */}
         <View style={styles.headerRow}>
-          <View style={styles.authorMeta}>
+          <TouchableOpacity
+            activeOpacity={0.7}
+            disabled={!onPressAuthor}
+            onPress={() => onPressAuthor?.(comment.author_id)}
+            style={styles.authorMeta}
+          >
             <Text
               numberOfLines={1}
               style={[
@@ -110,7 +125,7 @@ export const CommentItem = memo(function CommentItem({
                 {`• ${timeAgo}`}
               </Text>
             )}
-          </View>
+          </TouchableOpacity>
 
           {/* Delete trash button (only when can_delete is true) */}
           {comment.can_delete && (

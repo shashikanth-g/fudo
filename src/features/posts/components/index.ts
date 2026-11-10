@@ -1,5 +1,5 @@
 export { PostGridItem } from './post-grid-item';
-export type { PostGridItemProps } from './post-grid-item';
+export type { PostGridItemProps, PostGridItemData } from './post-grid-item';
 export { PostMedia } from './post-media';
 export type { PostMediaProps } from './post-media';
 export { MediaPicker } from './media-picker';

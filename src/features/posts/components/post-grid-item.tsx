@@ -2,12 +2,15 @@ import React, { memo } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
+import { UserPostItem } from '@/types/database';
 import { useTheme } from '@/theme';
 import { PostWithPlace } from '../types';
 
+export type PostGridItemData = PostWithPlace | UserPostItem;
+
 export interface PostGridItemProps {
-  post: PostWithPlace;
-  onPress: (post: PostWithPlace) => void;
+  post: PostGridItemData;
+  onPress: (post: PostGridItemData) => void;
   size?: number;
 }
 
@@ -23,9 +26,8 @@ export const PostGridItem = memo(function PostGridItem({
       ? post.thumbnail_url || post.media_urls[0]
       : post.media_urls[0];
 
-  const accessibilityLabel = post.places?.name
-    ? `Post about ${post.places.name}`
-    : 'Food post';
+  const placeName = 'place_name' in post ? post.place_name : post.places?.name;
+  const accessibilityLabel = placeName ? `Post about ${placeName}` : 'Food post';
 
   return (
     <TouchableOpacity

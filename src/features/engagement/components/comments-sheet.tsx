@@ -21,6 +21,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { strings } from '@/config';
 import { useSession } from '@/features/auth';
 import { useOnlineStatus } from '@/features/map/hooks';
+import { useOpenProfile } from '@/features/social';
 import { useTheme } from '@/theme';
 import { useAddComment, useComments, useDeleteComment } from '../hooks';
 import { PostCommentItem } from '../types';
@@ -132,11 +133,25 @@ export const CommentsSheet = memo(function CommentsSheet({
     }
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
+  const openProfile = useOpenProfile();
+
+  const handlePressAuthor = useCallback(
+    (userId: string) => {
+      onClose();
+      openProfile(userId);
+    },
+    [onClose, openProfile]
+  );
+
   const renderComment = useCallback(
     ({ item }: { item: PostCommentItem }) => (
-      <CommentItem comment={item} onDelete={handleDeleteComment} />
+      <CommentItem
+        comment={item}
+        onDelete={handleDeleteComment}
+        onPressAuthor={handlePressAuthor}
+      />
     ),
-    [handleDeleteComment]
+    [handleDeleteComment, handlePressAuthor]
   );
 
   const keyExtractor = useCallback((item: PostCommentItem) => item.comment_id, []);

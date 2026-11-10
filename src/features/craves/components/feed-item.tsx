@@ -1,6 +1,5 @@
 import React, { memo, useCallback, useState } from 'react';
 import {
-  Alert,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -9,6 +8,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { Avatar } from '@/components/avatar';
 import { strings } from '@/config';
+import { useOpenProfile } from '@/features/social';
 import { useTheme } from '@/theme';
 import { FeedItemProps } from '../types';
 import { FeedActionBar } from './feed-action-bar';
@@ -45,6 +45,7 @@ export const FeedItem = memo(function FeedItem({
 }: CravesFeedItemComponentProps) {
   const { colors, radius, spacing, typography } = useTheme();
   const [isCaptionExpanded, setIsCaptionExpanded] = useState(false);
+  const openProfile = useOpenProfile();
 
   const handleToggle = useCallback(
     (postId: string, liked: boolean) => {
@@ -58,11 +59,8 @@ export const FeedItem = memo(function FeedItem({
   );
 
   const handleAuthorPress = useCallback(() => {
-    Alert.alert(
-      strings.craves.profileComingSoonTitle,
-      strings.craves.profileComingSoon
-    );
-  }, []);
+    openProfile(item.author_id);
+  }, [item.author_id, openProfile]);
 
   const handleToggleCaption = useCallback(() => {
     setIsCaptionExpanded(prev => !prev);

@@ -24,6 +24,7 @@ import {
   useToggleLike,
   YumButton,
 } from '@/features/engagement';
+import { useOpenProfile } from '@/features/social';
 import { useTheme } from '@/theme';
 import { useDeletePost, usePost, useUpdatePost } from '../hooks';
 import { PostMedia } from './post-media';
@@ -59,6 +60,7 @@ export const PostScreenContent = memo(function PostScreenContent({
   const insets = useSafeAreaInsets();
   const { colors, radius, spacing, typography } = useTheme();
   const { user } = useSession();
+  const openProfile = useOpenProfile();
 
   const { data: post, isLoading, isError, refetch } = usePost(id);
   const deleteMutation = useDeletePost();
@@ -344,7 +346,13 @@ export const PostScreenContent = memo(function PostScreenContent({
         {/* Post Info Section */}
         <View style={[styles.infoSection, { padding: spacing.lg }]}>
           {/* Author Row */}
-          <View style={styles.authorRow}>
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={() => openProfile(post.user_id)}
+            accessibilityRole="button"
+            accessibilityLabel={`${authorName}, ${authorHandle}`}
+            style={styles.authorRow}
+          >
             <Avatar
               url={post.profiles?.avatar_url}
               name={authorName}
@@ -395,7 +403,8 @@ export const PostScreenContent = memo(function PostScreenContent({
                 )}
               </View>
             </View>
-          </View>
+            <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
+          </TouchableOpacity>
 
           {/* Place Tag (Tap opens place profile) */}
           <TouchableOpacity
