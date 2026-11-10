@@ -637,3 +637,48 @@ export interface PostsTable {
   Update: Partial<PostInsert>;
 }
 
+/**
+ * 021_craves_feed.sql Types
+ */
+
+export type CravesFeedScope = 'nearby' | 'all';
+
+export interface GetCravesFeedParams {
+  p_scope: CravesFeedScope;
+  p_lat?: number | null;
+  p_lng?: number | null;
+  p_radius_m?: number;
+  p_page_size?: number;
+  p_page_offset?: number;
+}
+
+export interface CravesFeedItem {
+  post_id: string;
+  author_id: string;
+  author_username: string;
+  author_display_name: string | null;
+  author_avatar_url: string | null;
+  author_is_verified: boolean;
+  place_id: string;
+  place_name: string;
+  place_type: PlaceType;
+  place_price_tier: PriceTier | null;
+  place_diet_type: DietType | null;
+  place_rating_avg: number;
+  place_rating_count: number;
+  place_is_open: boolean | null;
+  place_lat: number;
+  place_lng: number;
+  distance_m: number | null;
+  media_type: PostMediaType;
+  media_urls: string[];
+  thumbnail_url: string | null;
+  caption: string | null;
+  dish_name: string | null;
+  like_count: number;
+  comment_count: number;
+  created_at: string;
+  feed_score: number;
+}
+
+

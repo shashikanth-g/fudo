@@ -32,6 +32,7 @@ Execute the SQL files in `supabase/migrations/` in the following numerical order
 | **18** | [`018_profile_settings_delete_account.sql`](./migrations/018_profile_settings_delete_account.sql) | Profile settings & account deletion: public `avatars` bucket (2 MB, jpeg/png/webp) + user folder RLS, `validate_profile_avatar()` trigger, `normalize_profile()` trigger (trims text, lowercases username, stores null for empty bio), and security definer `delete_my_account(p_confirm)` RPC with cascade tracking and audit logging. |
 | **19** | [`019_fix_nested_validation.sql`](./migrations/019_fix_nested_validation.sql)       | Nested trigger bypass & field-level validation: fixes account deletion cascades and follow count updates across `places`, `profiles`, and `reviews`. Enforces rule: "Validation triggers must skip nested trigger calls (pg_trigger_depth() > 1) and only validate fields that changed." |
 | **20** | [`020_posts.sql`](./migrations/020_posts.sql)                                       | Community posts (photos & videos) for food places: public `post-media` bucket (25 MB limit for videos & photos; JPEG, PNG, WebP, MP4, QuickTime), table `public.posts` (1-5 photos or 1 video with thumbnail), RLS policies, daily 10-post rate limiting, text normalization, column immutability, and media URL validation. |
+| **21** | [`021_craves_feed.sql`](./migrations/021_craves_feed.sql)                           | Craves food discovery feed: partial index on `posts (place_id)` where `status = 'active'`, GiST index on `places (location)`, and `get_craves_feed()` RPC supporting 'nearby' & 'all' scopes, distance calculation, 72-hour half-life engagement scoring, and stable ordering. |
 
 
 ---
@@ -710,6 +711,74 @@ All triggers follow the 3 safety rules: (a) skip for dashboard, `service_role`, 
 5. **`validate_post_media_trigger`**:
    - Enforces that video posts have a `thumbnail_url` and photo posts have none.
    - Enforces that every URL in `media_urls` and `thumbnail_url` starts with `https://` and contains `/storage/v1/object/public/post-media/<user_id>/`. Raises `'Post media must be uploaded through Fudo'`.
+
+---
+
+## 🍽️ Craves Feed Architecture (`021_craves_feed.sql`)
+
+Migration 021 introduces the community food discovery feed function `public.get_craves_feed()` and supporting performance indexes.
+
+### 1. Function Overview
+- **Name**: `public.get_craves_feed(p_scope, p_lat, p_lng, p_radius_m, p_page_size, p_page_offset)`
+- **Security**: `security invoker` (strictly respects Row Level Security on `posts`, `places`, and `profiles`).
+- **Search Path**: `public`.
+- **Execution Grants**: Executable by `anon` and `authenticated` roles.
+
+### 2. Parameters & Scopes
+- **`p_scope`**: Either `'nearby'` or `'all'`. Any other value raises `'Invalid feed scope'`.
+  - `'nearby'`: Requires valid `p_lat` and `p_lng` (raises `'Location required for nearby feed'`). Only returns posts whose place location is within `least(p_radius_m, 100000)` metres using `ST_DWithin`.
+  - `'all'`: Global feed across all approved places without a distance restriction. Calculates `distance_m` if `p_lat` and `p_lng` are provided, otherwise returns `null`.
+- **`p_radius_m`**: Search radius in metres for nearby scope (default 25,000 m / 25 km, capped at 100,000 m / 100 km).
+- **`p_page_size`**: Paging size (default 10, capped at 20).
+- **`p_page_offset`**: Paging offset (default 0, minimum 0).
+
+### 3. Filtering & Visibility
+- Only includes posts with `status = 'active'`.
+- Only includes places with `status = 'approved'`.
+- Seamlessly joins `places` for venue details (`place_name`, `place_type`, `price_tier`, `diet_type`, ratings, lat/lng, and live `is_open` status via `is_open_now(timings)`).
+- Seamlessly joins `profiles` for creator info (`author_username`, `author_display_name`, `author_avatar_url`, and `author_is_verified`).
+
+### 4. Ranking Algorithm (`feed_score` with 72-Hour Half-Life)
+The feed balances engagement signals (likes, comments, author audience) with exponential recency decay:
+
+$$\text{feed\_score} = \left( 1 + 3 \times \text{like\_count} + 5 \times \text{comment\_count} + 2 \times \ln(1 + \text{followers\_count}) \right) \times 0.5^{\frac{\text{age\_in\_hours}}{72}}$$
+
+- **Base Engagement Score**:
+  - Starting baseline score of `1`.
+  - **Likes**: Weighted at `3` points per like.
+  - **Comments**: Weighted at `5` points per comment (stronger signal of active discussion).
+  - **Author Followers**: Scaled logarithmically ($2 \times \ln(1 + \text{followers})$) to prevent high-follower accounts from dominating entirely while still granting established food critics a natural visibility boost.
+- **72-Hour Half-Life Decay**:
+  - Calculated as $\text{power}(0.5, \text{age\_in\_seconds} / 3600.0 / 72.0)$.
+  - The engagement score halves every 72 hours (3 days).
+  - After 6 days, score is reduced to 25%; after 9 days, 12.5%.
+  - Fresh posts with moderate engagement organically outrank older viral posts, keeping the Craves feed active and timely.
+- **Stable Ordering**:
+  - Primary sort: `feed_score desc`
+  - Secondary sort: `created_at desc`
+  - Tertiary tiebreaker: `post_id` (guarantees deterministic pagination without duplicates or skipped items).
+
+### 5. Performance Indexes
+- **`idx_posts_place_active`**: Composite partial index on `public.posts (place_id) where status = 'active'` for fast filtering and place joins.
+- **`places_location_gist`**: GiST index on `public.places (location)` for high-performance spatial range queries (`ST_DWithin` and `ST_Distance`).
+
+### 6. Testing the Feed in SQL Editor
+
+```sql
+-- 1. Test global feed (page 1, top 10 ranked posts)
+select post_id, author_username, place_name, like_count, comment_count, feed_score, created_at
+from public.get_craves_feed(p_scope := 'all', p_page_size := 10);
+
+-- 2. Test nearby feed within 15 km of Indiranagar, Bengaluru
+select post_id, author_username, place_name, distance_m, place_is_open, feed_score
+from public.get_craves_feed(
+  p_scope := 'nearby',
+  p_lat := 12.9784,
+  p_lng := 77.6408,
+  p_radius_m := 15000,
+  p_page_size := 10
+);
+```
 
 ---
 
