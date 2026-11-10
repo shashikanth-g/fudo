@@ -18,8 +18,22 @@ export interface ColorPalette {
   mediaText: string;
   mediaTextMuted: string;
   mediaActionBg: string;
-  like: string;
+  yumCheese: string;
+  yumCrust: string;
+  yumPepperoni: string;
+  yumBasil: string;
+  yumOutlineLight: string;
+  yumOutlineMedia: string;
 }
+
+export const pizzaPalette = {
+  cheese: '#FFC845',
+  crust: '#C8873A',
+  pepperoni: '#D63B3B',
+  basil: '#3FA34D',
+  outlineLight: '#9A5F22',
+  outlineMedia: '#FFFFFF',
+} as const;
 
 export const lightColors: ColorPalette = {
   background: '#FAF7F2',
@@ -41,7 +55,12 @@ export const lightColors: ColorPalette = {
   mediaText: '#FFFFFF',
   mediaTextMuted: 'rgba(255, 255, 255, 0.78)',
   mediaActionBg: 'rgba(0, 0, 0, 0.42)',
-  like: '#FF3B30',
+  yumCheese: pizzaPalette.cheese,
+  yumCrust: pizzaPalette.crust,
+  yumPepperoni: pizzaPalette.pepperoni,
+  yumBasil: pizzaPalette.basil,
+  yumOutlineLight: pizzaPalette.outlineLight,
+  yumOutlineMedia: pizzaPalette.outlineMedia,
 };
 
 export const darkColors: ColorPalette = {
@@ -64,7 +83,12 @@ export const darkColors: ColorPalette = {
   mediaText: '#FFFFFF',
   mediaTextMuted: 'rgba(255, 255, 255, 0.78)',
   mediaActionBg: 'rgba(0, 0, 0, 0.55)',
-  like: '#FF453A',
+  yumCheese: pizzaPalette.cheese,
+  yumCrust: pizzaPalette.crust,
+  yumPepperoni: pizzaPalette.pepperoni,
+  yumBasil: pizzaPalette.basil,
+  yumOutlineLight: pizzaPalette.outlineLight,
+  yumOutlineMedia: pizzaPalette.outlineMedia,
 };
 
 export const spacing = {

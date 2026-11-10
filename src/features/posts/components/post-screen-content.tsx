@@ -20,9 +20,9 @@ import { useSession } from '@/features/auth';
 import {
   CommentsButton,
   CommentsSheet,
-  LikeButton,
   usePostLikeState,
   useToggleLike,
+  YumButton,
 } from '@/features/engagement';
 import { useTheme } from '@/theme';
 import { useDeletePost, usePost, useUpdatePost } from '../hooks';
@@ -323,13 +323,12 @@ export const PostScreenContent = memo(function PostScreenContent({
             },
           ]}
         >
-          <LikeButton
+          <YumButton
             postId={id}
             liked={isLiked}
             likeCount={post.like_count}
             onPress={() => toggleLikeMutation.mutate({ postId: id, liked: !isLiked })}
             layout="horizontal"
-            iconColor={colors.text}
             textColor={colors.textMuted}
           />
           <CommentsButton

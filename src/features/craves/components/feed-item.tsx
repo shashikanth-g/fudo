@@ -40,10 +40,22 @@ export const FeedItem = memo(function FeedItem({
   onOpenPost,
   onOpenFavouriteSheet,
   onOpenCommentsSheet,
+  onToggleYum,
   onToggleLike,
 }: CravesFeedItemComponentProps) {
   const { colors, radius, spacing, typography } = useTheme();
   const [isCaptionExpanded, setIsCaptionExpanded] = useState(false);
+
+  const handleToggle = useCallback(
+    (postId: string, liked: boolean) => {
+      if (onToggleYum) {
+        onToggleYum(postId, liked);
+      } else if (onToggleLike) {
+        onToggleLike(postId, liked);
+      }
+    },
+    [onToggleYum, onToggleLike]
+  );
 
   const handleAuthorPress = useCallback(() => {
     Alert.alert(
@@ -63,9 +75,9 @@ export const FeedItem = memo(function FeedItem({
       ? `${Number(item.place_rating_avg).toFixed(1)} ★`
       : strings.craves.newRating;
 
-  const handleDoubleTapLike = useCallback(() => {
-    onToggleLike(item.post_id, true);
-  }, [item.post_id, onToggleLike]);
+  const handleDoubleTapYum = useCallback(() => {
+    handleToggle(item.post_id, true);
+  }, [item.post_id, handleToggle]);
 
   return (
     <View style={[styles.root, { height: itemHeight }]}>
@@ -76,7 +88,7 @@ export const FeedItem = memo(function FeedItem({
         isPlaybackAllowed={isPlaybackAllowed}
         itemHeight={itemHeight}
         onOpenPost={onOpenPost}
-        onDoubleTapLike={handleDoubleTapLike}
+        onDoubleTapYum={handleDoubleTapYum}
       />
 
       {/* Right-Side Action Bar: Like, Comments, Save, Directions, Share */}
@@ -85,7 +97,7 @@ export const FeedItem = memo(function FeedItem({
           item={item}
           onOpenFavouriteSheet={onOpenFavouriteSheet}
           onOpenCommentsSheet={onOpenCommentsSheet}
-          onToggleLike={onToggleLike}
+          onToggleYum={handleToggle}
         />
       </View>
 

@@ -8,7 +8,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { strings } from '@/config';
-import { CommentsButton, LikeButton } from '@/features/engagement';
+import { CommentsButton, YumButton } from '@/features/engagement';
 import { useFavouriteMap } from '@/features/favourites';
 import { useTheme } from '@/theme';
 import { CravesFeedItem } from '../types';
@@ -18,17 +18,22 @@ export interface FeedActionBarProps {
   item: CravesFeedItem;
   onOpenFavouriteSheet: (placeId: string, placeName: string) => void;
   onOpenCommentsSheet: (postId: string, commentCount: number) => void;
-  onToggleLike: (postId: string, liked: boolean) => void;
+  onToggleYum: (postId: string, liked: boolean) => void;
+  /** @deprecated use onToggleYum */
+  onToggleLike?: (postId: string, liked: boolean) => void;
 }
 
 export const FeedActionBar = memo(function FeedActionBar({
   item,
   onOpenFavouriteSheet,
   onOpenCommentsSheet,
+  onToggleYum,
   onToggleLike,
 }: FeedActionBarProps) {
   const { colors, radius, spacing, typography } = useTheme();
   const { data: favouriteMap } = useFavouriteMap();
+
+  const handleToggle = onToggleYum ?? onToggleLike;
 
   const isSaved = Boolean(favouriteMap?.[item.place_id]);
 
@@ -55,12 +60,12 @@ export const FeedActionBar = memo(function FeedActionBar({
 
   return (
     <View style={[styles.container, { gap: spacing.md }]}>
-      {/* 1. Like Button */}
-      <LikeButton
+      {/* 1. Yum Button */}
+      <YumButton
         postId={item.post_id}
         liked={item.liked_by_me}
         likeCount={item.like_count}
-        onPress={() => onToggleLike(item.post_id, !item.liked_by_me)}
+        onPress={() => handleToggle?.(item.post_id, !item.liked_by_me)}
         layout="vertical"
       />
 

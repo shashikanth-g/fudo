@@ -286,7 +286,7 @@ export const CravesScreen = memo(function CravesScreen() {
           onOpenPost={handleOpenPost}
           onOpenFavouriteSheet={handleOpenFavouriteSheet}
           onOpenCommentsSheet={handleOpenCommentsSheet}
-          onToggleLike={handleToggleLike}
+          onToggleYum={handleToggleLike}
         />
       );
     },

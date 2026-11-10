@@ -5,13 +5,13 @@ import { PostCommentItem } from '../types';
 export function mapEngagementErrorMessage(err: unknown): string {
   if (err instanceof Error) {
     const msg = err.message.toLowerCase();
-    if (msg.includes('too many likes')) {
+    if (msg.includes('too many likes') || msg.includes('too many yums')) {
       return strings.engagement.tooManyLikes;
     }
     if (msg.includes('too many comments')) {
       return strings.engagement.tooManyComments;
     }
-    if (msg.includes('only like active posts')) {
+    if (msg.includes('only like active posts') || msg.includes('only yum active posts')) {
       return strings.engagement.onlyActiveLikes;
     }
     if (msg.includes('only comment on active posts')) {

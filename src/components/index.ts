@@ -6,3 +6,4 @@ export * from './placeholder-screen';
 export * from './segmented-control';
 export * from './step-indicator';
 export * from './status-chip';
+export * from './pizza-icon';

@@ -14,7 +14,7 @@ import { Image } from 'expo-image';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Ionicons } from '@expo/vector-icons';
 import { strings } from '@/config';
-import { HeartBurst } from '@/features/engagement';
+import { YumBurst } from '@/features/engagement';
 import { useTheme } from '@/theme';
 import { CravesFeedItem } from '../types';
 import { useSharedSound } from '../utils/sound-store';
@@ -112,6 +112,8 @@ export interface FeedMediaProps {
   isPlaybackAllowed: boolean;
   itemHeight: number;
   onOpenPost: (postId: string) => void;
+  onDoubleTapYum?: () => void;
+  /** @deprecated use onDoubleTapYum */
   onDoubleTapLike?: () => void;
 }
 
@@ -121,12 +123,21 @@ export const FeedMedia = memo(function FeedMedia({
   isPlaybackAllowed,
   itemHeight,
   onOpenPost,
+  onDoubleTapYum,
   onDoubleTapLike,
 }: FeedMediaProps) {
   const { colors, radius, spacing, typography } = useTheme();
   const { isMuted, toggleMute } = useSharedSound();
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
-  const [heartBurstVisible, setHeartBurstVisible] = useState(false);
+  const [yumBurstVisible, setYumBurstVisible] = useState(false);
+
+  const handleDoubleTap = useCallback(() => {
+    if (onDoubleTapYum) {
+      onDoubleTapYum();
+    } else if (onDoubleTapLike) {
+      onDoubleTapLike();
+    }
+  }, [onDoubleTapYum, onDoubleTapLike]);
 
   const lastTapRef = useRef<number>(0);
   const singleTapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -145,14 +156,14 @@ export const FeedMedia = memo(function FeedMedia({
     (singleTapAction: () => void) => {
       const now = Date.now();
       if (now - lastTapRef.current < DOUBLE_TAP_DELAY) {
-        // Double tap detected! Cancel single tap and trigger heart burst + like
+        // Double tap detected! Cancel single tap and trigger yum burst + yum
         if (singleTapTimerRef.current) {
           clearTimeout(singleTapTimerRef.current);
           singleTapTimerRef.current = null;
         }
         lastTapRef.current = 0;
-        setHeartBurstVisible(true);
-        onDoubleTapLike?.();
+        setYumBurstVisible(true);
+        handleDoubleTap?.();
       } else {
         // First tap: record timestamp and schedule single tap action
         lastTapRef.current = now;
@@ -166,7 +177,7 @@ export const FeedMedia = memo(function FeedMedia({
         }, DOUBLE_TAP_DELAY);
       }
     },
-    [onDoubleTapLike]
+    [handleDoubleTap]
   );
 
   const handleVideoTap = useCallback(
@@ -342,10 +353,10 @@ export const FeedMedia = memo(function FeedMedia({
         </View>
       )}
 
-      {/* Double-tap Heart Burst Animation */}
-      <HeartBurst
-        visible={heartBurstVisible}
-        onAnimationEnd={() => setHeartBurstVisible(false)}
+      {/* Double-tap Pizza Yum Burst Animation */}
+      <YumBurst
+        visible={yumBurstVisible}
+        onAnimationEnd={() => setYumBurstVisible(false)}
       />
     </View>
   );
