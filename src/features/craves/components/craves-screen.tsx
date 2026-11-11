@@ -33,6 +33,7 @@ import { getSessionScope, setSessionScope } from '../utils/scope-store';
 import { CravesSkeleton } from './craves-skeleton';
 import { FeedItem } from './feed-item';
 import { ScopeSwitch } from './scope-switch';
+import { NotificationBell } from '@/features/notifications';
 
 export const CravesScreen = memo(function CravesScreen() {
   const router = useRouter();
@@ -642,7 +643,7 @@ export const CravesScreen = memo(function CravesScreen() {
         pointerEvents="box-none"
       >
         <View style={styles.headerRow} pointerEvents="box-none">
-          {/* Spacer to balance create button and keep ScopeSwitch centered */}
+          {/* Spacer to balance create button + bell and keep ScopeSwitch centered */}
           <View style={styles.headerSideSpacer} />
 
           {/* Segmented Scope Switch */}
@@ -650,8 +651,9 @@ export const CravesScreen = memo(function CravesScreen() {
             <ScopeSwitch scope={scope} onScopeChange={handleScopeChange} />
           </View>
 
-          {/* Create Button */}
-          <View style={styles.headerSideSpacer} pointerEvents="box-none">
+          {/* Right Header Actions: Bell & Create Button */}
+          <View style={styles.headerRightActions} pointerEvents="box-none">
+            {session && <NotificationBell style={{ marginRight: spacing.xs, width: 36, height: 36 }} />}
             {session && (
               <TouchableOpacity
                 activeOpacity={0.8}
@@ -859,9 +861,15 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   headerSideSpacer: {
-    width: 40,
-    alignItems: 'flex-end',
+    width: 84,
+    alignItems: 'flex-start',
     justifyContent: 'center',
+  },
+  headerRightActions: {
+    width: 84,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
   },
   createButton: {
     width: 36,

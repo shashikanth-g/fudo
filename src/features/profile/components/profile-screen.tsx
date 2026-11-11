@@ -26,6 +26,7 @@ import {
   useMyPosts,
 } from '@/features/posts';
 import { usePublicProfile } from '@/features/social';
+import { NotificationBell } from '@/features/notifications';
 import { useTheme } from '@/theme';
 
 export function ProfileScreen() {
@@ -175,6 +176,50 @@ export function ProfileScreen() {
 
   const renderHeader = () => (
     <View>
+      {/* Top Header Bar with Notification Bell & Settings */}
+      <View
+        style={[
+          styles.topBar,
+          {
+            paddingHorizontal: spacing.lg,
+            paddingTop: spacing.xs,
+            paddingBottom: spacing.sm,
+          },
+        ]}
+      >
+        <Text
+          style={[
+            styles.topBarTitle,
+            {
+              color: colors.text,
+              fontFamily: typography.fontFamily.bold,
+              fontSize: typography.sizes.lg,
+            },
+          ]}
+        >
+          {strings.profile.title}
+        </Text>
+        <View style={styles.topBarRight}>
+          <NotificationBell style={{ marginRight: spacing.xs, width: 36, height: 36 }} />
+          <TouchableOpacity
+            activeOpacity={0.75}
+            onPress={() => router.push('/settings' as Href)}
+            accessibilityRole="button"
+            accessibilityLabel={strings.profile.settingsRow}
+            style={[
+              styles.settingsIconButton,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                borderRadius: radius.full,
+              },
+            ]}
+          >
+            <Ionicons name="settings-outline" size={20} color={colors.text} />
+          </TouchableOpacity>
+        </View>
+      </View>
+
       <View style={{ paddingHorizontal: spacing.xl }}>
         {/* Profile Header */}
         <View style={styles.profileHeader}>
@@ -1142,4 +1187,21 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {},
   emptySubtitle: {},
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  topBarTitle: {},
+  topBarRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  settingsIconButton: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+  },
 });

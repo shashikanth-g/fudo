@@ -90,6 +90,7 @@ export const strings = {
     },
   },
   profile: {
+    title: 'Profile',
     stats: {
       posts: 'Posts',
       followers: 'Followers',
@@ -1039,6 +1040,38 @@ export const strings = {
       notSignedIn: 'Please sign in to follow food creators',
       offline: "You're offline. Please check your internet connection.",
       generic: 'Could not update follow status. Please try again.',
+    },
+  },
+  notifications: {
+    title: 'Notifications',
+    markAllRead: 'Mark all read',
+    emptyTitle: 'No notifications yet',
+    empty:
+      'No notifications yet. When someone gives a Yum, comments, follows you or reviews your place, you will see it here.',
+    offlineNotice: "You're offline. Some notifications may be outdated.",
+    retry: 'Retry',
+    errorLoading: 'Could not load notifications.',
+    postUnavailable: 'This post is no longer available',
+    deleteTitle: 'Delete notification',
+    deleteConfirm: 'Are you sure you want to delete this notification?',
+    deleteAction: 'Delete',
+    cancel: 'Cancel',
+    followBack: 'Follow back',
+    following: 'Following',
+    unreadBadge: 'Unread',
+    bellAccessibility: 'Notifications',
+    bellWithUnreadAccessibility: 'Notifications, {count} unread',
+    messages: {
+      yum: '{name} gave your post a Yum',
+      comment: '{name} commented: {comment_body}',
+      follow: '{name} started following you',
+      review: '{name} reviewed {place_name}',
+      review_reply: '{name} replied to your review of {place_name}',
+    },
+    errors: {
+      notSignedIn: 'Please sign in to view notifications',
+      offline: "You're offline. Please check your internet connection.",
+      generic: 'Something went wrong. Please try again.',
     },
   },
   common: {
