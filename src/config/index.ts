@@ -1,4 +1,4 @@
-export { appConfig, default } from './app';
+export { appConfig, webBaseUrl, shareLinkPaths, default } from './app';
 export type { AppConfig, TabConfig } from './app';
 export {
   CATEGORY_OPTIONS,

@@ -25,6 +25,7 @@ import {
   YumButton,
 } from '@/features/engagement';
 import { useOpenProfile } from '@/features/social';
+import { useShare } from '@/features/share';
 import { useTheme } from '@/theme';
 import { useDeletePost, usePost, useUpdatePost } from '../hooks';
 import { PostMedia } from './post-media';
@@ -88,6 +89,22 @@ export const PostScreenContent = memo(function PostScreenContent({
   const { data: isLiked = false } = usePostLikeState(id);
   const toggleLikeMutation = useToggleLike();
   const [isCommentsSheetOpen, setIsCommentsSheetOpen] = useState(false);
+  const [isShareOpen, setIsShareOpen] = useState(false);
+  const { sharePost } = useShare();
+
+  const handleSharePost = useCallback(async () => {
+    if (!post) return;
+    setIsShareOpen(true);
+    try {
+      await sharePost({
+        id: post.id,
+        dishName: post.dish_name,
+        placeName: post.places?.name,
+      });
+    } finally {
+      setIsShareOpen(false);
+    }
+  }, [post, sharePost]);
 
   const timeAgo = useMemo(() => {
     return post ? formatTimeAgo(post.created_at) : '';
@@ -311,7 +328,7 @@ export const PostScreenContent = memo(function PostScreenContent({
           mediaUrls={post.media_urls}
           thumbnailUrl={post.thumbnail_url}
           aspectRatio={1}
-          paused={!isScreenFocused || isCommentsSheetOpen}
+          paused={!isScreenFocused || isCommentsSheetOpen || isShareOpen}
         />
 
         {/* Engagement Action Bar */}
@@ -341,6 +358,32 @@ export const PostScreenContent = memo(function PostScreenContent({
             textColor={colors.textMuted}
             style={{ marginLeft: spacing.lg }}
           />
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={handleSharePost}
+            accessibilityRole="button"
+            accessibilityLabel={strings.share.sharePost}
+            style={[styles.shareActionButton, { marginLeft: spacing.lg }]}
+          >
+            <Ionicons
+              name="share-outline"
+              size={20}
+              color={colors.text}
+              style={{ marginRight: spacing.xs }}
+            />
+            <Text
+              style={[
+                styles.shareActionText,
+                {
+                  color: colors.textMuted,
+                  fontFamily: typography.fontFamily.medium,
+                  fontSize: typography.sizes.sm,
+                },
+              ]}
+            >
+              {strings.share.share}
+            </Text>
+          </TouchableOpacity>
         </View>
 
         {/* Post Info Section */}
@@ -600,6 +643,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  shareActionButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 6,
+    paddingHorizontal: 8,
+  },
+  shareActionText: {},
   centerContainer: {
     flex: 1,
     alignItems: 'center',

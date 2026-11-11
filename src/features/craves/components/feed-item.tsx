@@ -42,6 +42,7 @@ export const FeedItem = memo(function FeedItem({
   onOpenCommentsSheet,
   onToggleYum,
   onToggleLike,
+  onPressShare,
 }: CravesFeedItemComponentProps) {
   const { colors, radius, spacing, typography } = useTheme();
   const [isCaptionExpanded, setIsCaptionExpanded] = useState(false);
@@ -96,6 +97,7 @@ export const FeedItem = memo(function FeedItem({
           onOpenFavouriteSheet={onOpenFavouriteSheet}
           onOpenCommentsSheet={onOpenCommentsSheet}
           onToggleYum={handleToggle}
+          onPressShare={onPressShare}
         />
       </View>
 

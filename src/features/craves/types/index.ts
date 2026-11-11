@@ -13,4 +13,5 @@ export interface FeedItemProps {
   onToggleYum?: (postId: string, liked: boolean) => void;
   /** @deprecated use onToggleYum */
   onToggleLike?: (postId: string, liked: boolean) => void;
+  onPressShare?: (item: CravesFeedItem) => void;
 }

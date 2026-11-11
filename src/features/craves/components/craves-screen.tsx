@@ -34,6 +34,7 @@ import { CravesSkeleton } from './craves-skeleton';
 import { FeedItem } from './feed-item';
 import { ScopeSwitch } from './scope-switch';
 import { NotificationBell } from '@/features/notifications';
+import { useShare } from '@/features/share';
 
 export const CravesScreen = memo(function CravesScreen() {
   const router = useRouter();
@@ -138,11 +139,32 @@ export const CravesScreen = memo(function CravesScreen() {
     count: 0,
   });
 
+  // Share state (pauses video playback while open)
+  const [isShareOpen, setIsShareOpen] = useState(false);
+  const { sharePost } = useShare();
+
   const isPlaybackAllowed =
     isScreenFocused &&
     appState === 'active' &&
     !favouriteSheetVisible &&
-    !commentsSheetState.visible;
+    !commentsSheetState.visible &&
+    !isShareOpen;
+
+  const handleSharePost = useCallback(
+    async (item: CravesFeedItem) => {
+      setIsShareOpen(true);
+      try {
+        await sharePost({
+          id: item.post_id,
+          dishName: item.dish_name,
+          placeName: item.place_name,
+        });
+      } finally {
+        setIsShareOpen(false);
+      }
+    },
+    [sharePost]
+  );
 
   // Toggle Like Mutation
   const toggleLikeMutation = useToggleLike();
@@ -288,6 +310,7 @@ export const CravesScreen = memo(function CravesScreen() {
           onOpenFavouriteSheet={handleOpenFavouriteSheet}
           onOpenCommentsSheet={handleOpenCommentsSheet}
           onToggleYum={handleToggleLike}
+          onPressShare={handleSharePost}
         />
       );
     },
@@ -300,6 +323,7 @@ export const CravesScreen = memo(function CravesScreen() {
       handleOpenFavouriteSheet,
       handleOpenCommentsSheet,
       handleToggleLike,
+      handleSharePost,
     ]
   );
 

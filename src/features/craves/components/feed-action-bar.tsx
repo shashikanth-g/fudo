@@ -1,6 +1,5 @@
 import React, { memo, useCallback } from 'react';
 import {
-  Share,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -10,6 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { strings } from '@/config';
 import { CommentsButton, YumButton } from '@/features/engagement';
 import { useFavouriteMap } from '@/features/favourites';
+import { useShare } from '@/features/share';
 import { useTheme } from '@/theme';
 import { CravesFeedItem } from '../types';
 import { openPlaceDirections } from '../utils/navigation';
@@ -21,6 +21,7 @@ export interface FeedActionBarProps {
   onToggleYum: (postId: string, liked: boolean) => void;
   /** @deprecated use onToggleYum */
   onToggleLike?: (postId: string, liked: boolean) => void;
+  onPressShare?: (item: CravesFeedItem) => void;
 }
 
 export const FeedActionBar = memo(function FeedActionBar({
@@ -29,9 +30,11 @@ export const FeedActionBar = memo(function FeedActionBar({
   onOpenCommentsSheet,
   onToggleYum,
   onToggleLike,
+  onPressShare,
 }: FeedActionBarProps) {
   const { colors, radius, spacing, typography } = useTheme();
   const { data: favouriteMap } = useFavouriteMap();
+  const { sharePost } = useShare();
 
   const handleToggle = onToggleYum ?? onToggleLike;
 
@@ -45,18 +48,17 @@ export const FeedActionBar = memo(function FeedActionBar({
     void openPlaceDirections(item.place_lat, item.place_lng);
   }, [item.place_lat, item.place_lng]);
 
-  const handleShare = useCallback(async () => {
-    const dishOrPlace = item.dish_name ? item.dish_name : item.place_name;
-    const message = strings.craves.shareMessage
-      .replace('{item}', dishOrPlace)
-      .replace('{place}', item.place_name);
-
-    try {
-      await Share.share({ message });
-    } catch {
-      // User dismissed or share aborted
+  const handleShare = useCallback(() => {
+    if (onPressShare) {
+      onPressShare(item);
+    } else {
+      void sharePost({
+        id: item.post_id,
+        dishName: item.dish_name,
+        placeName: item.place_name,
+      });
     }
-  }, [item.dish_name, item.place_name]);
+  }, [item, onPressShare, sharePost]);
 
   return (
     <View style={[styles.container, { gap: spacing.md }]}>

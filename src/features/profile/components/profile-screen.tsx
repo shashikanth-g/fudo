@@ -27,6 +27,7 @@ import {
 } from '@/features/posts';
 import { usePublicProfile } from '@/features/social';
 import { NotificationBell } from '@/features/notifications';
+import { useShare } from '@/features/share';
 import { useTheme } from '@/theme';
 
 export function ProfileScreen() {
@@ -91,6 +92,13 @@ export function ProfileScreen() {
   const handleCreatePost = React.useCallback(() => {
     router.push('/create-post' as Href);
   }, [router]);
+
+  const { shareProfile } = useShare();
+  const handleShareProfile = React.useCallback(() => {
+    if (profile) {
+      void shareProfile({ id: profile.id, username: profile.username });
+    }
+  }, [profile, shareProfile]);
 
   const handleEndReached = React.useCallback(() => {
     if (hasNextPage && !isFetchingNextPage) {
@@ -396,6 +404,42 @@ export function ProfileScreen() {
                 ]}
               >
                 {strings.posts.create}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={handleShareProfile}
+              accessibilityRole="button"
+              accessibilityLabel={strings.share.shareProfile}
+              style={[
+                styles.actionButton,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  borderRadius: radius.md,
+                  paddingVertical: spacing.xs + 2,
+                  paddingHorizontal: spacing.md,
+                },
+              ]}
+            >
+              <Ionicons
+                name="share-outline"
+                size={16}
+                color={colors.text}
+                style={{ marginRight: spacing.xs }}
+              />
+              <Text
+                style={[
+                  styles.actionButtonText,
+                  {
+                    color: colors.text,
+                    fontFamily: typography.fontFamily.semiBold,
+                    fontSize: typography.sizes.sm,
+                  },
+                ]}
+              >
+                {strings.share.share}
               </Text>
             </TouchableOpacity>
 
@@ -1084,6 +1128,7 @@ const styles = StyleSheet.create({
   actionButtonsRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    flexWrap: 'wrap',
   },
   actionButton: {
     flexDirection: 'row',

@@ -1,8 +1,9 @@
 import React, { memo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Avatar } from '@/components/avatar';
 import { strings } from '@/config';
+import { useShare } from '@/features/share';
 import { useTheme } from '@/theme';
 import { PublicProfileResult } from '../types';
 import { FollowButton } from './follow-button';
@@ -20,6 +21,7 @@ export const ProfileHeader = memo(function ProfileHeader({
   onPressFollowing,
 }: ProfileHeaderProps) {
   const { colors, radius, spacing, typography } = useTheme();
+  const { shareProfile } = useShare();
 
   const displayName = profile.display_name?.trim() || profile.username;
   const usernameHandle = `@${profile.username}`;
@@ -126,19 +128,55 @@ export const ProfileHeader = memo(function ProfileHeader({
         </Text>
       )}
 
-      {/* 3. Follow / Following Action Button */}
-      {!profile.is_me && (
-        <View style={[styles.actionRow, { marginTop: spacing.md }]}>
+      {/* 3. Follow / Following & Share Action Buttons */}
+      <View style={[styles.actionRow, { marginTop: spacing.md, gap: spacing.sm }]}>
+        {!profile.is_me && (
           <FollowButton
             userId={profile.id}
             username={profile.username}
             isFollowing={profile.is_following}
             isMe={profile.is_me}
             size="md"
-            style={styles.fullWidthFollow}
+            style={{ flex: 1 }}
           />
-        </View>
-      )}
+        )}
+        <TouchableOpacity
+          activeOpacity={0.75}
+          onPress={() => void shareProfile({ id: profile.id, username: profile.username })}
+          accessibilityRole="button"
+          accessibilityLabel={strings.share.shareProfile}
+          style={[
+            styles.shareProfileButton,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
+              borderRadius: radius.md,
+              paddingVertical: spacing.sm,
+              paddingHorizontal: spacing.md,
+              flex: profile.is_me ? 1 : undefined,
+            },
+          ]}
+        >
+          <Ionicons
+            name="share-outline"
+            size={18}
+            color={colors.text}
+            style={{ marginRight: spacing.xs }}
+          />
+          <Text
+            style={[
+              styles.shareProfileText,
+              {
+                color: colors.text,
+                fontFamily: typography.fontFamily.semiBold,
+                fontSize: typography.sizes.sm,
+              },
+            ]}
+          >
+            {strings.share.shareProfile}
+          </Text>
+        </TouchableOpacity>
+      </View>
 
       {/* 4. Stats Row (Posts, Followers, Following, Yums) */}
       <View
@@ -222,10 +260,19 @@ const styles = StyleSheet.create({
   },
   actionRow: {
     width: '100%',
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   fullWidthFollow: {
     width: '100%',
   },
+  shareProfileButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+  },
+  shareProfileText: {},
   statsCard: {
     flexDirection: 'row',
     alignItems: 'center',

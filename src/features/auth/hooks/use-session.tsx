@@ -3,6 +3,7 @@ import { Session, User } from '@supabase/supabase-js';
 import { useQueryClient } from '@tanstack/react-query';
 import { strings } from '@/config';
 import { supabase } from '@/lib/supabase';
+import { clearPendingDeepLink } from '@/features/share';
 import { Profile } from '@/types/database';
 import { saveProfileSetup, signInWithEmail, signOutUser, signUpWithEmail } from '../api';
 import { AuthContextValue, LogInParams, ProfileSetupParams, SignUpParams } from '../types';
@@ -129,6 +130,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       const newUserId = currentSession?.user?.id ?? null;
 
       if (event === 'SIGNED_OUT') {
+        clearPendingDeepLink();
         queryClient.cancelQueries();
         queryClient.clear();
         previousUserIdRef.current = null;

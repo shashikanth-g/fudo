@@ -16,6 +16,12 @@ export interface TabConfig {
 export interface AppConfig {
   appName: string;
   tagline: string;
+  webBaseUrl: string;
+  shareLinkPaths: {
+    post: string;
+    place: string;
+    profile: string;
+  };
   tabs: {
     map: TabConfig;
     craves: TabConfig;
@@ -25,9 +31,23 @@ export interface AppConfig {
   };
 }
 
+/**
+ * Share web base URL.
+ * NOTE: This must be changed when the dedicated share web page exists.
+ */
+export const webBaseUrl = 'https://anioku.com';
+
+export const shareLinkPaths = {
+  post: '/p/{id}',
+  place: '/place/{id}',
+  profile: '/u/{id}',
+} as const;
+
 export const appConfig: AppConfig = {
   appName: 'Fudo',
   tagline: 'Find great food near you',
+  webBaseUrl,
+  shareLinkPaths,
   tabs: {
     map: {
       id: 'map',

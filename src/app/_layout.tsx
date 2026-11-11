@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Stack, useRouter, useSegments } from 'expo-router';
+import { Href, Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -11,6 +11,7 @@ import {
 } from '@expo-google-fonts/inter';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SessionProvider, useSession } from '@/features/auth';
+import { consumePendingDeepLink } from '@/features/share';
 import { setupOnlineManager } from '@/lib/online-manager';
 import { ThemeProvider, useTheme } from '@/theme';
 
@@ -20,7 +21,7 @@ setupOnlineManager();
 SplashScreen.preventAutoHideAsync();
 
 function RootNavigation({ fontsLoaded }: { fontsLoaded: boolean }) {
-  const { session, isLoading: isAuthLoading, onboarded } = useSession();
+  const { session, user, isLoading: isAuthLoading, onboarded } = useSession();
   const segments = useSegments();
   const router = useRouter();
   const { isDark } = useTheme();
@@ -50,12 +51,21 @@ function RootNavigation({ fontsLoaded }: { fontsLoaded: boolean }) {
         router.replace('/(auth)/profile-setup');
       }
     } else {
-      // 3. Authenticated and onboarded users are routed away from (auth) to (tabs)
+      // 3. Authenticated and onboarded users are routed away from (auth) to (tabs) or pending deep link
       if (inAuthGroup) {
-        router.replace('/(tabs)');
+        const pendingTarget = consumePendingDeepLink();
+        if (pendingTarget) {
+          if (user?.id && pendingTarget === `/user/${user.id}`) {
+            router.replace('/(tabs)/profile' as Href);
+          } else {
+            router.replace(pendingTarget as Href);
+          }
+        } else {
+          router.replace('/(tabs)');
+        }
       }
     }
-  }, [session, isAuthLoading, onboarded, segments, fontsLoaded, router]);
+  }, [session, user?.id, isAuthLoading, onboarded, segments, fontsLoaded, router]);
 
   if (!fontsLoaded || isAuthLoading) {
     return null;

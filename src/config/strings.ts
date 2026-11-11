@@ -1074,6 +1074,21 @@ export const strings = {
       generic: 'Something went wrong. Please try again.',
     },
   },
+  share: {
+    share: 'Share',
+    sharePost: 'Share post',
+    sharePlace: 'Share place',
+    shareProfile: 'Share profile',
+    copyLink: 'Copy link',
+    linkCopied: 'Link copied to clipboard',
+    messages: {
+      postWithDish: 'Check out {dish} at {place} on Fudo {link}',
+      postWithPlace: 'Check out {place} on Fudo {link}',
+      postDefault: 'Check out this post on Fudo {link}',
+      place: 'Check out {place} on Fudo {link}',
+      profile: 'Follow @{username} on Fudo {link}',
+    },
+  },
   common: {
     loading: 'Loading...',
     ok: 'OK',

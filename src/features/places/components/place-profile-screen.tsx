@@ -7,7 +7,6 @@ import {
   Platform,
   RefreshControl,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -34,6 +33,7 @@ import {
   PlaceTimings,
 } from '@/types/database';
 import { PhotoThumbnail, PhotoViewer, useMyReview } from '@/features/reviews';
+import { useShare } from '@/features/share';
 import { usePlaceDetails, usePlaceDishes, usePlaceReviews } from '../hooks';
 import { Chip } from './chip';
 import { PlaceProfileSkeleton } from './place-profile-skeleton';
@@ -170,15 +170,11 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
     }
   }, [place]);
 
-  const handleShare = useCallback(async () => {
+  const { sharePlace } = useShare();
+  const handleShare = useCallback(() => {
     if (!place) return;
-    try {
-      const message = strings.place.shareMessage.replace('{name}', place.name);
-      await Share.share({ message });
-    } catch {
-      // User cancelled or dismissed share
-    }
-  }, [place]);
+    void sharePlace({ id: place.id, name: place.name });
+  }, [place, sharePlace]);
 
   const [sheetVisible, setSheetVisible] = useState(false);
   const { data: favouriteMap } = useFavouriteMap();
