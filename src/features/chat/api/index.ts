@@ -6,6 +6,7 @@ import {
   ConversationFilter,
   ConversationListItem,
   ConversationMemberWithProfile,
+  MemberProfileSummary,
 } from '../types';
 
 /**
@@ -252,20 +253,63 @@ export async function getRequestCount(): Promise<number> {
 }
 
 /**
- * Gets membership rows and joined profile details for a conversation.
+ * Gets membership rows and profile details for a conversation using two safe queries.
  */
 export async function getMyMembership(
   conversationId: string
 ): Promise<ConversationMemberWithProfile[]> {
   try {
-    const { data, error } = await supabase
+    // 1. Fetch raw membership rows
+    const { data: members, error: membersError } = await supabase
       .from('conversation_members')
-      .select('state, requested_by, user_id, profiles(id, username, display_name, avatar_url, is_verified)')
+      .select('state, requested_by, user_id')
       .eq('conversation_id', conversationId);
 
-    if (error) throw error;
-    return (data as unknown as ConversationMemberWithProfile[]) ?? [];
+    if (membersError) {
+      if (__DEV__) {
+        console.warn('[getMyMembership] members query error:', membersError);
+      }
+      throw membersError;
+    }
+
+    const rawMembers = members ?? [];
+    const userIds = rawMembers.map(m => m.user_id).filter(Boolean);
+    const profilesMap = new Map<string, MemberProfileSummary>();
+
+    // 2. Fetch profiles for all members
+    if (userIds.length > 0) {
+      const { data: profiles, error: profilesError } = await supabase
+        .from('profiles')
+        .select('id, username, display_name, avatar_url, is_verified')
+        .in('id', userIds);
+
+      if (profilesError) {
+        if (__DEV__) {
+          console.warn('[getMyMembership] profiles query error:', profilesError);
+        }
+      } else if (profiles) {
+        for (const p of profiles) {
+          profilesMap.set(p.id, p as MemberProfileSummary);
+        }
+      }
+    }
+
+    const result: ConversationMemberWithProfile[] = rawMembers.map(m => ({
+      state: m.state,
+      requested_by: m.requested_by,
+      user_id: m.user_id,
+      profiles: profilesMap.get(m.user_id) ?? null,
+    }));
+
+    if (__DEV__) {
+      console.warn('[getMyMembership] raw result for', conversationId, ':', result);
+    }
+
+    return result;
   } catch (err) {
+    if (__DEV__) {
+      console.warn('[getMyMembership] caught error:', err);
+    }
     throw new Error(mapChatErrorMessage(err));
   }
 }

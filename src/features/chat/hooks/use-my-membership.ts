@@ -14,11 +14,10 @@ export function useMyMembership(conversationId: string) {
       const myMembership = rows.find(r => r.user_id === userId) ?? null;
       const otherMember = rows.find(r => r.user_id !== userId) ?? null;
 
-      const isPendingIncoming =
-        myMembership?.state === 'pending' &&
-        myMembership.requested_by !== userId;
+      const isPendingIncoming = myMembership?.state === 'pending';
 
       const isPendingOutgoing =
+        myMembership?.state === 'active' &&
         otherMember?.state === 'pending' &&
         otherMember.requested_by === userId;
 

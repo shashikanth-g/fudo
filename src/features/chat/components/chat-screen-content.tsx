@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   RefreshControl,
   StyleSheet,
@@ -11,7 +12,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Href, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { InfiniteData, useQueryClient } from '@tanstack/react-query';
 import { chatName, strings } from '@/config';
+import { useSession } from '@/features/auth';
 import { useOnlineStatus } from '@/features/map/hooks';
 import { NotificationBell } from '@/features/notifications/components/notification-bell';
 import { useTheme } from '@/theme';
@@ -20,6 +23,7 @@ import {
   useConversations,
   useLeaveConversation,
   useRequestCount,
+  useRespondToRequest,
 } from '../hooks';
 import { ConversationFilter, ConversationListItem } from '../types';
 import { ConversationItem } from './conversation-item';
@@ -45,9 +49,15 @@ export function ChatScreenContent() {
     isFetchingNextPage,
   } = useConversations(activeTab);
 
+  const queryClient = useQueryClient();
+  const { user } = useSession();
+  const userId = user?.id;
+
   const { data: requestCount = 0 } = useRequestCount();
   const leaveMutation = useLeaveConversation();
   const blockMutation = useBlockUser();
+  const respondMutation = useRespondToRequest();
+  const [actionPendingId, setActionPendingId] = useState<string | null>(null);
 
   const conversations = useMemo(() => {
     return data?.pages.flatMap(page => page) ?? [];
@@ -64,9 +74,17 @@ export function ChatScreenContent() {
 
   const handleItemPress = useCallback(
     (item: ConversationListItem) => {
-      router.push(`/conversation/${item.conversation_id}` as Href);
+      const isRequest = activeTab === 'requests';
+      router.push({
+        pathname: '/conversation/[id]',
+        params: {
+          id: item.conversation_id,
+          is_request: isRequest ? '1' : '0',
+          other_username: item.other_username ?? '',
+        },
+      } as unknown as Href);
     },
-    [router]
+    [router, activeTab]
   );
 
   const handleLeave = useCallback(
@@ -77,10 +95,106 @@ export function ChatScreenContent() {
   );
 
   const handleBlock = useCallback(
-    (userId: string) => {
-      blockMutation.mutate({ targetUserId: userId, block: true });
+    (userIdToBlock: string) => {
+      blockMutation.mutate({ targetUserId: userIdToBlock, block: true });
     },
     [blockMutation]
+  );
+
+  const executeRespond = useCallback(
+    async (conversationId: string, accept: boolean) => {
+      if (!userId) return;
+      setActionPendingId(conversationId);
+
+      // Cancel running queries to avoid overwriting our optimistic update
+      await queryClient.cancelQueries({
+        queryKey: ['chat', 'conversations', userId, 'requests'],
+      });
+      await queryClient.cancelQueries({
+        queryKey: ['chat', 'request-count', userId],
+      });
+
+      // Snapshot previous values
+      const prevConversations = queryClient.getQueryData([
+        'chat',
+        'conversations',
+        userId,
+        'requests',
+      ]);
+      const prevRequestCount = queryClient.getQueryData<number>([
+        'chat',
+        'request-count',
+        userId,
+      ]);
+
+      // Optimistic row removal
+      queryClient.setQueryData<InfiniteData<ConversationListItem[]>>(
+        ['chat', 'conversations', userId, 'requests'],
+        old => {
+          if (!old) return old;
+          return {
+            ...old,
+            pages: old.pages.map(page =>
+              page.filter(item => item.conversation_id !== conversationId)
+            ),
+          };
+        }
+      );
+
+      // Optimistic decrement of request count
+      queryClient.setQueryData<number>(
+        ['chat', 'request-count', userId],
+        old => Math.max(0, (old ?? 1) - 1)
+      );
+
+      try {
+        await respondMutation.mutateAsync({ conversationId, accept });
+      } catch (err: unknown) {
+        // Roll back on error
+        queryClient.setQueryData(
+          ['chat', 'conversations', userId, 'requests'],
+          prevConversations
+        );
+        queryClient.setQueryData(
+          ['chat', 'request-count', userId],
+          prevRequestCount
+        );
+
+        const msg =
+          err instanceof Error ? err.message : strings.chat.errors.generic;
+        Alert.alert(strings.common.error, msg);
+      } finally {
+        setActionPendingId(null);
+      }
+    },
+    [userId, queryClient, respondMutation]
+  );
+
+  const handleAcceptRequestInList = useCallback(
+    (conversationId: string) => {
+      void executeRespond(conversationId, true);
+    },
+    [executeRespond]
+  );
+
+  const handleDeclineRequestInList = useCallback(
+    (conversationId: string) => {
+      Alert.alert(
+        strings.chat.declineRequestTitle,
+        strings.chat.declineRequestMessage,
+        [
+          { text: strings.common.cancel, style: 'cancel' },
+          {
+            text: strings.chat.declineConfirm,
+            style: 'destructive',
+            onPress: () => {
+              void executeRespond(conversationId, false);
+            },
+          },
+        ]
+      );
+    },
+    [executeRespond]
   );
 
   const handleEndReached = useCallback(() => {
@@ -96,9 +210,21 @@ export function ChatScreenContent() {
         onPress={handleItemPress}
         onLeave={handleLeave}
         onBlock={handleBlock}
+        isRequestTab={activeTab === 'requests'}
+        onAcceptRequest={handleAcceptRequestInList}
+        onDeclineRequest={handleDeclineRequestInList}
+        isActionLoading={actionPendingId === item.conversation_id}
       />
     ),
-    [handleItemPress, handleLeave, handleBlock]
+    [
+      handleItemPress,
+      handleLeave,
+      handleBlock,
+      activeTab,
+      handleAcceptRequestInList,
+      handleDeclineRequestInList,
+      actionPendingId,
+    ]
   );
 
   const keyExtractor = useCallback(

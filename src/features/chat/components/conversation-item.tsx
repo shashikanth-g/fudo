@@ -1,5 +1,6 @@
 import React, { memo, useCallback } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Platform,
   StyleSheet,
@@ -19,6 +20,10 @@ interface ConversationItemProps {
   onPress: (item: ConversationListItem) => void;
   onLeave: (conversationId: string) => void;
   onBlock?: (userId: string, username: string) => void;
+  isRequestTab?: boolean;
+  onAcceptRequest?: (conversationId: string) => void;
+  onDeclineRequest?: (conversationId: string, username: string) => void;
+  isActionLoading?: boolean;
 }
 
 export const ConversationItem = memo(function ConversationItem({
@@ -26,6 +31,10 @@ export const ConversationItem = memo(function ConversationItem({
   onPress,
   onLeave,
   onBlock,
+  isRequestTab = false,
+  onAcceptRequest,
+  onDeclineRequest,
+  isActionLoading = false,
 }: ConversationItemProps) {
   const { colors, typography, spacing, radius } = useTheme();
 
@@ -98,7 +107,7 @@ export const ConversationItem = memo(function ConversationItem({
     <TouchableOpacity
       activeOpacity={0.7}
       onPress={() => onPress(item)}
-      onLongPress={handleLongPress}
+      onLongPress={isRequestTab ? undefined : handleLongPress}
       accessibilityRole="button"
       accessibilityLabel={`${title}, ${preview}, ${timeLabel}${isUnread ? `, ${item.unread_count} unread` : ''}`}
       style={[
@@ -233,6 +242,86 @@ export const ConversationItem = memo(function ConversationItem({
             </View>
           )}
         </View>
+
+        {isRequestTab && (
+          <View style={[styles.requestActionsRow, { marginTop: spacing.xs + 2 }]}>
+            {isActionLoading ? (
+              <ActivityIndicator
+                size="small"
+                color={colors.primary}
+                style={{ marginVertical: spacing.xs }}
+              />
+            ) : (
+              <View style={styles.buttonsContainer}>
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={() => onAcceptRequest?.(item.conversation_id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${strings.chat.accept} ${title}`}
+                  style={[
+                    styles.actionBtn,
+                    {
+                      backgroundColor: colors.primary,
+                      borderRadius: radius.full,
+                      paddingVertical: spacing.xs + 2,
+                      paddingHorizontal: spacing.md,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.actionBtnText,
+                      {
+                        color: '#FFFFFF',
+                        fontFamily: typography.fontFamily.semiBold,
+                        fontSize: typography.sizes.xs,
+                      },
+                    ]}
+                  >
+                    {strings.chat.accept}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  activeOpacity={0.75}
+                  onPress={() =>
+                    onDeclineRequest?.(
+                      item.conversation_id,
+                      item.other_username ?? ''
+                    )
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel={`${strings.chat.decline} ${title}`}
+                  style={[
+                    styles.actionBtn,
+                    {
+                      backgroundColor: colors.surfaceSubtle,
+                      borderColor: colors.border,
+                      borderWidth: 1,
+                      borderRadius: radius.full,
+                      paddingVertical: spacing.xs + 2,
+                      paddingHorizontal: spacing.md,
+                      marginLeft: spacing.sm,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.actionBtnText,
+                      {
+                        color: colors.text,
+                        fontFamily: typography.fontFamily.semiBold,
+                        fontSize: typography.sizes.xs,
+                      },
+                    ]}
+                  >
+                    {strings.chat.decline}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
+        )}
       </View>
     </TouchableOpacity>
   );
@@ -293,5 +382,18 @@ const styles = StyleSheet.create({
   badgeText: {
     lineHeight: Platform.select({ ios: 16, default: 18 }),
   },
+  requestActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  buttonsContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  actionBtn: {
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionBtnText: {},
 });
 

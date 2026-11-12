@@ -39,7 +39,11 @@ export default function ConversationScreen() {
   const router = useRouter();
   const { colors, typography, spacing, radius } = useTheme();
   const isOnline = useOnlineStatus();
-  const params = useLocalSearchParams<{ id: string }>();
+  const params = useLocalSearchParams<{
+    id: string;
+    is_request?: string;
+    other_username?: string;
+  }>();
   const conversationId = params.id;
 
   const [blockedNotice, setBlockedNotice] = useState<string | null>(null);
@@ -90,14 +94,18 @@ export default function ConversationScreen() {
     }
   }, [conversationId, messages.length]);
 
+  const fallbackUsername = params.other_username ?? '';
   const otherUser = membershipData?.otherMember?.profiles;
   const otherUserId = otherUser?.id;
-  const otherUsername = otherUser?.username ?? '';
-  const otherDisplayName = otherUser?.display_name || otherUsername || 'Chat';
+  const otherUsername = otherUser?.username || fallbackUsername;
+  const otherDisplayName = otherUser?.display_name || (otherUsername ? `@${otherUsername}` : 'Chat');
   const otherAvatarUrl = otherUser?.avatar_url;
   const isOtherVerified = otherUser?.is_verified ?? false;
 
-  const isPendingIncoming = membershipData?.isPendingIncoming ?? false;
+  const isPendingFromRoute = params.is_request === '1' || params.is_request === 'true';
+  const isPendingIncoming = membershipData
+    ? membershipData.isPendingIncoming
+    : isPendingFromRoute;
   const isPendingOutgoing = membershipData?.isPendingOutgoing ?? false;
 
   const handleBack = useCallback(() => {
@@ -258,18 +266,31 @@ export default function ConversationScreen() {
     }
   }, [conversationId, respondMutation, refetchMembership]);
 
-  const handleDeclineRequest = useCallback(async () => {
-    try {
-      await respondMutation.mutateAsync({
-        conversationId,
-        accept: false,
-      });
-      handleBack();
-    } catch (err: unknown) {
-      const msg =
-        err instanceof Error ? err.message : strings.chat.errors.generic;
-      Alert.alert(strings.common.error, msg);
-    }
+  const handleDeclineRequest = useCallback(() => {
+    Alert.alert(
+      strings.chat.declineRequestTitle,
+      strings.chat.declineRequestMessage,
+      [
+        { text: strings.common.cancel, style: 'cancel' },
+        {
+          text: strings.chat.declineConfirm,
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await respondMutation.mutateAsync({
+                conversationId,
+                accept: false,
+              });
+              handleBack();
+            } catch (err: unknown) {
+              const msg =
+                err instanceof Error ? err.message : strings.chat.errors.generic;
+              Alert.alert(strings.common.error, msg);
+            }
+          },
+        },
+      ]
+    );
   }, [conversationId, respondMutation, handleBack]);
 
   const handleEndReached = useCallback(() => {
