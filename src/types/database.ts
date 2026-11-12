@@ -895,6 +895,188 @@ export interface DeleteMyNotificationParams {
   p_id: string;
 }
 
+/**
+ * 025_chat.sql Types
+ */
+
+export type ConversationKind = 'direct' | 'group';
+
+export interface ConversationRow {
+  id: string;
+  kind: ConversationKind;
+  title: string | null;
+  direct_key: string | null;
+  created_by: string | null;
+  created_at: string;
+  last_message_at: string | null;
+  last_message_preview: string | null;
+}
+
+export type ConversationMemberRole = 'member' | 'admin';
+export type ConversationMemberState = 'active' | 'pending' | 'declined' | 'left';
+
+export interface ConversationMemberRow {
+  conversation_id: string;
+  user_id: string;
+  role: ConversationMemberRole;
+  state: ConversationMemberState;
+  requested_by: string | null;
+  joined_at: string;
+  last_read_at: string | null;
+}
+
+export type MessageKind = 'text' | 'post' | 'place';
+export type MessageStatus = 'active' | 'removed';
+
+export interface MessageRow {
+  id: string;
+  conversation_id: string;
+  sender_id: string;
+  kind: MessageKind;
+  body: string | null;
+  post_id: string | null;
+  place_id: string | null;
+  status: MessageStatus;
+  created_at: string;
+}
+
+export interface UserBlockRow {
+  blocker_id: string;
+  blocked_id: string;
+  created_at: string;
+}
+
+export interface ConversationsTable {
+  Row: ConversationRow;
+  Insert: never;
+  Update: never;
+}
+
+export interface ConversationMembersTable {
+  Row: ConversationMemberRow;
+  Insert: never;
+  Update: never;
+}
+
+export interface MessagesTable {
+  Row: MessageRow;
+  Insert: never;
+  Update: never;
+}
+
+export interface UserBlocksTable {
+  Row: UserBlockRow;
+  Insert: never;
+  Update: never;
+}
+
+export interface IsConversationMemberParams {
+  p_conversation_id: string;
+}
+
+export interface IsBlockedBetweenParams {
+  p_a: string;
+  p_b: string;
+}
+
+export interface StartDirectConversationParams {
+  p_user_id: string;
+}
+
+export interface SendMessageParams {
+  p_conversation_id: string;
+  p_kind: MessageKind;
+  p_body?: string | null;
+  p_post_id?: string | null;
+  p_place_id?: string | null;
+}
+
+export interface RespondToRequestParams {
+  p_conversation_id: string;
+  p_accept: boolean;
+}
+
+export interface MarkConversationReadParams {
+  p_conversation_id: string;
+}
+
+export interface LeaveConversationParams {
+  p_conversation_id: string;
+}
+
+export interface SetUserBlockParams {
+  p_user_id: string;
+  p_block: boolean;
+}
+
+export interface GetBlockedUsersParams {
+  p_page_size?: number;
+  p_page_offset?: number;
+}
+
+export interface BlockedUserItem {
+  user_id: string;
+  username: string;
+  display_name: string | null;
+  avatar_url: string | null;
+  blocked_at: string;
+}
+
+export type ConversationFilter = 'inbox' | 'requests';
+
+export interface GetConversationsParams {
+  p_filter?: ConversationFilter;
+  p_page_size?: number;
+  p_page_offset?: number;
+}
+
+export interface ConversationListItem {
+  conversation_id: string;
+  kind: ConversationKind;
+  title: string | null;
+  other_user_id: string | null;
+  other_username: string | null;
+  other_display_name: string | null;
+  other_avatar_url: string | null;
+  other_is_verified: boolean | null;
+  last_message_at: string | null;
+  last_message_preview: string | null;
+  unread_count: number;
+  is_request: boolean;
+  requested_by_me: boolean;
+}
+
+export interface GetMessagesParams {
+  p_conversation_id: string;
+  p_page_size?: number;
+  p_before?: string | null;
+}
+
+export interface ChatMessageItem {
+  message_id: string;
+  sender_id: string;
+  sender_username: string | null;
+  sender_display_name: string | null;
+  sender_avatar_url: string | null;
+  is_mine: boolean;
+  kind: MessageKind;
+  body: string | null;
+  created_at: string;
+  post_id: string | null;
+  post_thumbnail_url: string | null;
+  post_media_type: PostMediaType | string | null;
+  post_dish_name: string | null;
+  post_place_name: string | null;
+  place_id: string | null;
+  place_name: string | null;
+  place_type: PlaceType | string | null;
+  place_cover_url: string | null;
+  place_rating_avg: number | null;
+  place_rating_count: number | null;
+  place_price_tier: PriceTier | number | null;
+}
+
+
 
 
 

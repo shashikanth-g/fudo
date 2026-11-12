@@ -36,6 +36,7 @@ Execute the SQL files in `supabase/migrations/` in the following numerical order
 | **22** | [`022_likes_comments.sql`](./migrations/022_likes_comments.sql)                     | Likes, comments & feed personalization: `post_likes` and `post_comments` tables, strict RLS and counter triggers, rate limiting, and RPCs (`set_post_like`, `add_post_comment`, `delete_post_comment`, `get_post_comments`, `get_craves_feed` with `liked_by_me`). |
 | **23** | [`023_follows_profiles.sql`](./migrations/023_follows_profiles.sql)                 | Follows table hardening, exact counter recomputation (`update_follow_counts`), rate limiting (60/hour), target validation, and profile RPCs (`set_follow`, `get_public_profile`, `get_follow_list`, `get_user_posts`). |
 | **24** | [`024_notifications.sql`](./migrations/024_notifications.sql)                 | In-app notifications: `notifications` table (types `yum`, `comment`, `follow`, `review`, `review_reply`), creation & cleanup triggers, RLS, and RPCs (`get_notifications`, `get_unread_notification_count`, `mark_notifications_read`, `delete_my_notification`). |
+| **25** | [`025_chat.sql`](./migrations/025_chat.sql)                                         | Realtime chat & direct messaging: `conversations`, `conversation_members`, `messages`, and `user_blocks` tables, strict RLS & Realtime publication, message request workflow, 3-message limit for unanswered requests, user blocking, and discovery RPCs (`start_direct_conversation`, `send_message`, `respond_to_request`, `get_conversations`, `get_messages`, `get_unread_chat_count`, `get_request_count`). |
 
 
 ---
@@ -1007,6 +1008,118 @@ select public.mark_notifications_read(null);
 
 -- 5. Delete a notification
 select public.delete_my_notification('00000000-0000-0000-0000-000000000001'::uuid);
+```
+
+---
+
+## 💬 Migration 025: Realtime Chat, Messaging, Requests & Blocking
+
+Migration 025 delivers the complete database foundation for direct conversations, rich content sharing (posts and places), message requests, rate-limiting, and blocking.
+
+> 🔒 **Security & Encryption Notice**:
+> Chat messages and member records are strongly protected by PostgreSQL Row-Level Security (RLS) policies and security definer RPC functions with empty search paths (`set search_path = ''`). Clients have **no direct insert, update, or delete privileges** on chat tables. However, message bodies are **not end-to-end encrypted (E2EE)** at rest and can be queried by database administrators with direct table access.
+
+### 1. Tables & Schema
+
+- **`public.conversations`**:
+  - `id uuid default gen_random_uuid() primary key`
+  - `kind text not null check (kind in ('direct', 'group'))`
+  - `title text check (title is null or char_length(title) <= 60)`
+  - `direct_key text unique`: Canonical key for direct chats formatted as `least(user_a, user_b)::text || ':' || greatest(user_a, user_b)::text`. Prevents duplicate direct conversations.
+  - `created_by uuid references public.profiles(id) on delete set null`
+  - `created_at timestamptz not null default now()`
+  - `last_message_at timestamptz`, `last_message_preview text`
+  - Index on `(last_message_at desc nulls last)`.
+- **`public.conversation_members`**:
+  - `conversation_id uuid references public.conversations(id) on delete cascade`
+  - `user_id uuid references public.profiles(id) on delete cascade`
+  - `role text not null default 'member' check (role in ('member', 'admin'))`
+  - `state text not null default 'active' check (state in ('active', 'pending', 'declined', 'left'))`
+  - `requested_by uuid references public.profiles(id) on delete set null`
+  - `joined_at timestamptz not null default now()`, `last_read_at timestamptz`
+  - `primary key (conversation_id, user_id)`
+  - Index on `(user_id, state)`.
+- **`public.messages`**:
+  - `id uuid default gen_random_uuid() primary key`
+  - `conversation_id uuid not null references public.conversations(id) on delete cascade`
+  - `sender_id uuid not null references public.profiles(id) on delete cascade`
+  - `kind text not null check (kind in ('text', 'post', 'place'))`
+  - `body text check (body is null or char_length(body) <= 2000)`
+  - `post_id uuid references public.posts(id) on delete set null`
+  - `place_id uuid references public.places(id) on delete set null`
+  - `status text not null default 'active' check (status in ('active', 'removed'))`
+  - `created_at timestamptz not null default now()`
+  - Constraint: `check ((kind = 'text' and body is not null) or (kind = 'post') or (kind = 'place'))`
+  - Indexes on `(conversation_id, created_at desc, id desc)`, `(sender_id, created_at desc)`, `(post_id)`, and `(place_id)`.
+- **`public.user_blocks`**:
+  - `blocker_id uuid references public.profiles(id) on delete cascade`
+  - `blocked_id uuid references public.profiles(id) on delete cascade`
+  - `created_at timestamptz not null default now()`
+  - `primary key (blocker_id, blocked_id)`, `check (blocker_id <> blocked_id)`.
+
+### 2. Request Rules & 3-Message Limit
+
+- **Direct Chat Initiation (`start_direct_conversation`)**:
+  - If both users mutually follow each other (rows in `public.follows` both ways), both members are immediately set to `state = 'active'`.
+  - If they do not mutually follow, the caller is `state = 'active'` and the recipient is `state = 'pending'` with `requested_by = auth.uid()` (message request).
+  - If a direct conversation already exists and the caller previously declined or left, their state is restored to `'active'` only if the conversation is not a pending request from the other side.
+- **Unanswered Request Protection**:
+  - For direct chats where the other user is still `'pending'` (an unanswered request sent by the caller), the caller can send **at most 3 messages in total**.
+  - Any subsequent attempt raises `'Wait for them to accept your request'`.
+- **Request Response (`respond_to_request`)**:
+  - The recipient can accept (`state = 'active'`) or decline (`state = 'declined'`).
+
+### 3. User Blocking Mechanics
+
+- **`set_user_block(p_user_id, p_block)`**:
+  - Cannot block oneself.
+  - Adding a block inserts into `public.user_blocks` and automatically updates the caller's membership state in the direct chat (if one exists) to `'left'`.
+  - Helper `public.is_blocked_between(p_a, p_b)` returns `true` if a block exists in either direction.
+  - When blocked in either direction, messaging between the two users is blocked with `'You cannot message this account'`, and the other user's profile info in `get_conversations` is masked with `null`.
+
+### 4. Client RPC Functions
+
+All functions are `SECURITY DEFINER` with `set search_path = ''` and check `auth.uid() is null` (throwing error code `'28000'` when not signed in):
+
+- **`start_direct_conversation(p_user_id uuid) returns uuid`**: Starts or retrieves a direct conversation.
+- **`send_message(p_conversation_id uuid, p_kind text, p_body text, p_post_id uuid, p_place_id uuid) returns uuid`**: Sends a text, post, or place message. Rate limits callers to max 20 messages per minute.
+- **`respond_to_request(p_conversation_id uuid, p_accept boolean) returns void`**: Accepts or declines an incoming message request.
+- **`mark_conversation_read(p_conversation_id uuid) returns void`**: Sets `last_read_at = now()`.
+- **`leave_conversation(p_conversation_id uuid) returns void`**: Sets caller's state to `'left'`.
+- **`set_user_block(p_user_id uuid, p_block boolean) returns void`**: Toggles user block.
+- **`get_blocked_users(p_page_size int, p_page_offset int) returns table`**: Lists users blocked by current user.
+- **`get_conversations(p_filter text, p_page_size int, p_page_offset int) returns table`**: Lists conversations for `'inbox'` (active members) or `'requests'` (pending incoming requests), with unread count capped at 99.
+- **`get_messages(p_conversation_id uuid, p_page_size int, p_before timestamptz) returns table`**: Reverse-chronological paginated messages with rich card join data for active posts and approved places.
+- **`get_unread_chat_count() returns int`**: Count of active conversations with unread messages from others (capped at 99).
+- **`get_request_count() returns int`**: Count of pending incoming message requests.
+
+### 5. Testing in SQL Editor
+
+```sql
+-- 1. Start or resume a direct conversation
+select public.start_direct_conversation('00000000-0000-0000-0000-000000000002'::uuid);
+
+-- 2. Send a text message
+select public.send_message(
+  p_conversation_id := '11111111-1111-1111-1111-111111111111'::uuid,
+  p_kind := 'text',
+  p_body := 'Hey! Want to check out that cafe?'
+);
+
+-- 3. Fetch inbox conversations
+select * from public.get_conversations('inbox', 20, 0);
+
+-- 4. Fetch pending requests
+select * from public.get_conversations('requests', 20, 0);
+
+-- 5. Fetch messages
+select * from public.get_messages('11111111-1111-1111-1111-111111111111'::uuid, 30, null);
+
+-- 6. Check unread chat badge count
+select public.get_unread_chat_count();
+
+-- 7. Block a user
+select public.set_user_block('00000000-0000-0000-0000-000000000002'::uuid, true);
 ```
 
 ---
