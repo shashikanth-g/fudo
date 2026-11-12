@@ -1,6 +1,7 @@
 import React, { memo, useCallback, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Dimensions,
   FlatList,
   RefreshControl,
@@ -14,6 +15,7 @@ import { Href, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button } from '@/components/button';
 import { strings } from '@/config';
+import { useBlockUser } from '@/features/chat';
 import { useOnlineStatus } from '@/features/map/hooks';
 import { PostGridItem } from '@/features/posts';
 import { useTheme } from '@/theme';
@@ -58,6 +60,8 @@ export const PublicProfileScreen = memo(function PublicProfileScreen({
 
   const posts = postsData?.pages.flatMap(page => page) ?? [];
 
+  const blockMutation = useBlockUser();
+
   const handleBack = useCallback(() => {
     if (router.canGoBack()) {
       router.back();
@@ -65,6 +69,50 @@ export const PublicProfileScreen = memo(function PublicProfileScreen({
       router.replace('/(tabs)' as Href);
     }
   }, [router]);
+
+  const handleMenuPress = useCallback(() => {
+    if (!profile) return;
+    const username = profile.username;
+    Alert.alert(
+      profile.display_name || username,
+      undefined,
+      [
+        { text: strings.common.cancel, style: 'cancel' },
+        {
+          text: strings.chat.blockUser.replace('{username}', username),
+          style: 'destructive',
+          onPress: () => {
+            Alert.alert(
+              strings.chat.blockUserTitle.replace('{username}', username),
+              strings.chat.blockUserMessage,
+              [
+                { text: strings.common.cancel, style: 'cancel' },
+                {
+                  text: strings.chat.blockUserConfirm,
+                  style: 'destructive',
+                  onPress: async () => {
+                    try {
+                      await blockMutation.mutateAsync({
+                        targetUserId: profile.id,
+                        block: true,
+                      });
+                      handleBack();
+                    } catch (err: unknown) {
+                      const msg =
+                        err instanceof Error
+                          ? err.message
+                          : strings.chat.errors.generic;
+                      Alert.alert(strings.common.error, msg);
+                    }
+                  },
+                },
+              ]
+            );
+          },
+        },
+      ]
+    );
+  }, [profile, blockMutation, handleBack]);
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -320,7 +368,19 @@ export const PublicProfileScreen = memo(function PublicProfileScreen({
         >
           {profile?.display_name || profile?.username || ''}
         </Text>
-        <View style={styles.navPlaceholder} />
+        {profile && !profile.is_me ? (
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={handleMenuPress}
+            accessibilityRole="button"
+            accessibilityLabel="Profile options"
+            style={styles.backButton}
+          >
+            <Ionicons name="ellipsis-horizontal" size={22} color={colors.text} />
+          </TouchableOpacity>
+        ) : (
+          <View style={styles.navPlaceholder} />
+        )}
       </View>
 
       {/* Offline banner */}

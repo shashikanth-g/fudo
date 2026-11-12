@@ -557,6 +557,45 @@ export const SettingsScreen = memo(function SettingsScreen() {
 
           <View style={[styles.divider, { backgroundColor: colors.border }]} />
 
+          {/* Blocked accounts */}
+          <TouchableOpacity
+            onPress={() => router.push('/settings/blocked' as Href)}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel={strings.chat.blockedAccounts}
+            style={[
+              styles.row,
+              {
+                paddingVertical: spacing.md,
+                paddingHorizontal: spacing.md,
+              },
+            ]}
+          >
+            <View style={styles.rowLeft}>
+              <Ionicons
+                name="ban-outline"
+                size={20}
+                color={colors.textMuted}
+                style={{ marginRight: spacing.sm }}
+              />
+              <Text
+                style={[
+                  styles.rowLabel,
+                  {
+                    color: colors.text,
+                    fontFamily: typography.fontFamily.medium,
+                    fontSize: typography.sizes.sm,
+                  },
+                ]}
+              >
+                {strings.chat.blockedAccounts}
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+          </TouchableOpacity>
+
+          <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
           {/* Privacy Policy */}
           <TouchableOpacity
             onPress={handleOpenPolicy}

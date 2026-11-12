@@ -43,6 +43,12 @@ export const shareLinkPaths = {
   profile: '/u/{id}',
 } as const;
 
+/**
+ * Chat tab and screen name.
+ * Centralized food-related name for Table Talk conversations.
+ */
+export const chatName = 'Table Talk';
+
 export const appConfig: AppConfig = {
   appName: 'Fudo',
   tagline: 'Find great food near you',
@@ -79,8 +85,8 @@ export const appConfig: AppConfig = {
     chat: {
       id: 'chat',
       name: 'chat',
-      label: 'Chat',
-      title: 'Foodie Chat',
+      label: chatName,
+      title: chatName,
       description: 'Discuss dining spots, swap recommendations, and plan food adventures.',
       iconName: 'chatbubble-outline',
       activeIconName: 'chatbubble',

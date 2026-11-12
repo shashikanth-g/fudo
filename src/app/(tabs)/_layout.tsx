@@ -3,11 +3,20 @@ import { Platform, StyleSheet } from 'react-native';
 import { Tabs } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { appConfig } from '@/config';
+import { useUnreadChatCount } from '@/features/chat';
 import { resolveTabColor, useTheme } from '@/theme';
 
 export default function TabLayout() {
   const { colors, typography } = useTheme();
   const { tabs } = appConfig;
+  const { data: unreadChatCount = 0 } = useUnreadChatCount();
+
+  const chatBadge =
+    typeof unreadChatCount === 'number' && unreadChatCount > 0
+      ? unreadChatCount > 99
+        ? '99+'
+        : String(unreadChatCount)
+      : undefined;
 
   return (
     <Tabs
@@ -65,6 +74,7 @@ export default function TabLayout() {
         options={{
           title: tabs.chat.label,
           tabBarLabel: tabs.chat.label,
+          tabBarBadge: chatBadge,
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="chatbubble-outline" size={size} color={resolveTabColor(color, colors.tabBarInactive)} />
           ),

@@ -24,6 +24,12 @@ export interface ColorPalette {
   yumBasil: string;
   yumOutlineLight: string;
   yumOutlineMedia: string;
+  chatBubbleMine: string;
+  chatBubbleMineText: string;
+  chatBubbleOther: string;
+  chatBubbleOtherText: string;
+  chatBadge: string;
+  chatBadgeText: string;
 }
 
 export const pizzaPalette = {
@@ -61,6 +67,12 @@ export const lightColors: ColorPalette = {
   yumBasil: pizzaPalette.basil,
   yumOutlineLight: pizzaPalette.outlineLight,
   yumOutlineMedia: pizzaPalette.outlineMedia,
+  chatBubbleMine: '#F26B1D',
+  chatBubbleMineText: '#FFFFFF',
+  chatBubbleOther: '#FFFFFF',
+  chatBubbleOtherText: '#1F1B16',
+  chatBadge: '#D64545',
+  chatBadgeText: '#FFFFFF',
 };
 
 export const darkColors: ColorPalette = {
@@ -89,6 +101,12 @@ export const darkColors: ColorPalette = {
   yumBasil: pizzaPalette.basil,
   yumOutlineLight: pizzaPalette.outlineLight,
   yumOutlineMedia: pizzaPalette.outlineMedia,
+  chatBubbleMine: '#F26B1D',
+  chatBubbleMineText: '#FFFFFF',
+  chatBubbleOther: '#26221E',
+  chatBubbleOtherText: '#FAF7F2',
+  chatBadge: '#E25858',
+  chatBadgeText: '#FFFFFF',
 };
 
 export const spacing = {

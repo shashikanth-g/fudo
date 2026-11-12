@@ -1,0 +1,297 @@
+import React, { memo, useCallback } from 'react';
+import {
+  Alert,
+  Platform,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { Image } from 'expo-image';
+import { Ionicons } from '@expo/vector-icons';
+import { strings } from '@/config';
+import { formatTimeAgo } from '@/features/engagement/utils/format-time-ago';
+import { useTheme } from '@/theme';
+import { ConversationListItem } from '../types';
+
+interface ConversationItemProps {
+  item: ConversationListItem;
+  onPress: (item: ConversationListItem) => void;
+  onLeave: (conversationId: string) => void;
+  onBlock?: (userId: string, username: string) => void;
+}
+
+export const ConversationItem = memo(function ConversationItem({
+  item,
+  onPress,
+  onLeave,
+  onBlock,
+}: ConversationItemProps) {
+  const { colors, typography, spacing, radius } = useTheme();
+
+  const isUnread = item.unread_count > 0;
+  const isDirect = item.kind === 'direct';
+
+  const title = isDirect
+    ? item.other_display_name || (item.other_username ? `@${item.other_username}` : 'User')
+    : item.title || 'Group Chat';
+
+  const preview = item.last_message_preview || strings.chat.emptyChatsTitle;
+  const timeLabel = item.last_message_at ? formatTimeAgo(item.last_message_at) : '';
+
+  const handleLongPress = useCallback(() => {
+    const options: {
+      text: string;
+      style?: 'default' | 'cancel' | 'destructive';
+      onPress?: () => void;
+    }[] = [
+      {
+        text: strings.common.cancel,
+        style: 'cancel',
+      },
+      {
+        text: strings.chat.leaveChat,
+        style: 'destructive',
+        onPress: () => {
+          Alert.alert(
+            strings.chat.leaveChatTitle,
+            strings.chat.leaveChatMessage,
+            [
+              { text: strings.common.cancel, style: 'cancel' },
+              {
+                text: strings.chat.leaveChatConfirm,
+                style: 'destructive',
+                onPress: () => onLeave(item.conversation_id),
+              },
+            ]
+          );
+        },
+      },
+    ];
+
+    if (item.other_user_id && item.other_username && onBlock) {
+      options.push({
+        text: strings.chat.blockUser.replace('{username}', item.other_username),
+        style: 'destructive',
+        onPress: () => {
+          const username = item.other_username ?? '';
+          Alert.alert(
+            strings.chat.blockUserTitle.replace('{username}', username),
+            strings.chat.blockUserMessage,
+            [
+              { text: strings.common.cancel, style: 'cancel' },
+              {
+                text: strings.chat.blockUserConfirm,
+                style: 'destructive',
+                onPress: () => onBlock(item.other_user_id!, username),
+              },
+            ]
+          );
+        },
+      });
+    }
+
+    Alert.alert(title, undefined, options);
+  }, [item, title, onLeave, onBlock]);
+
+  return (
+    <TouchableOpacity
+      activeOpacity={0.7}
+      onPress={() => onPress(item)}
+      onLongPress={handleLongPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${title}, ${preview}, ${timeLabel}${isUnread ? `, ${item.unread_count} unread` : ''}`}
+      style={[
+        styles.container,
+        {
+          paddingHorizontal: spacing.md,
+          paddingVertical: spacing.md,
+          borderBottomColor: colors.border,
+          borderBottomWidth: StyleSheet.hairlineWidth,
+          backgroundColor: colors.background,
+        },
+      ]}
+    >
+      {/* Avatar with optional verified badge */}
+      <View style={styles.avatarContainer}>
+        {item.other_avatar_url ? (
+          <Image
+            source={{ uri: item.other_avatar_url }}
+            style={[
+              styles.avatar,
+              {
+                backgroundColor: colors.surfaceSubtle,
+                borderRadius: radius.full,
+              },
+            ]}
+            contentFit="cover"
+            transition={150}
+          />
+        ) : (
+          <View
+            style={[
+              styles.avatarPlaceholder,
+              {
+                backgroundColor: colors.primaryMuted,
+                borderRadius: radius.full,
+              },
+            ]}
+          >
+            <Ionicons
+              name={isDirect ? 'person' : 'people'}
+              size={24}
+              color={colors.primary}
+            />
+          </View>
+        )}
+
+        {Boolean(item.other_is_verified) && (
+          <View style={styles.verifiedBadge}>
+            <Ionicons name="checkmark-circle" size={14} color={colors.primary} />
+          </View>
+        )}
+      </View>
+
+      {/* Title, Preview, and Unread Count */}
+      <View style={styles.content}>
+        <View style={styles.headerRow}>
+          <Text
+            numberOfLines={1}
+            style={[
+              styles.title,
+              {
+                color: colors.text,
+                fontFamily: isUnread
+                  ? typography.fontFamily.bold
+                  : typography.fontFamily.semiBold,
+                fontSize: typography.sizes.base,
+              },
+            ]}
+          >
+            {title}
+          </Text>
+
+          {Boolean(timeLabel) && (
+            <Text
+              style={[
+                styles.time,
+                {
+                  color: colors.textMuted,
+                  fontFamily: typography.fontFamily.regular,
+                  fontSize: typography.sizes.xs,
+                  marginLeft: spacing.xs,
+                },
+              ]}
+            >
+              {timeLabel}
+            </Text>
+          )}
+        </View>
+
+        <View style={styles.previewRow}>
+          <Text
+            numberOfLines={1}
+            style={[
+              styles.preview,
+              {
+                color: isUnread ? colors.text : colors.textMuted,
+                fontFamily: isUnread
+                  ? typography.fontFamily.medium
+                  : typography.fontFamily.regular,
+                fontSize: typography.sizes.sm,
+                flex: 1,
+              },
+            ]}
+          >
+            {preview}
+          </Text>
+
+          {isUnread && (
+            <View
+              style={[
+                styles.badge,
+                {
+                  backgroundColor: colors.chatBadge,
+                  borderRadius: radius.full,
+                  paddingHorizontal: spacing.xs + 2,
+                  marginLeft: spacing.sm,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.badgeText,
+                  {
+                    color: colors.chatBadgeText,
+                    fontFamily: typography.fontFamily.bold,
+                    fontSize: typography.sizes.xs,
+                  },
+                ]}
+              >
+                {item.unread_count > 99 ? '99+' : item.unread_count}
+              </Text>
+            </View>
+          )}
+        </View>
+      </View>
+    </TouchableOpacity>
+  );
+});
+
+const styles = StyleSheet.create({
+  container: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  avatarContainer: {
+    position: 'relative',
+    marginRight: 12,
+  },
+  avatar: {
+    width: 50,
+    height: 50,
+  },
+  avatarPlaceholder: {
+    width: 50,
+    height: 50,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  verifiedBadge: {
+    position: 'absolute',
+    bottom: -1,
+    right: -1,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 7,
+  },
+  content: {
+    flex: 1,
+    justifyContent: 'center',
+  },
+  headerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    marginBottom: 4,
+  },
+  title: {
+    flex: 1,
+  },
+  time: {},
+  previewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  preview: {},
+  badge: {
+    minWidth: 20,
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: {
+    lineHeight: Platform.select({ ios: 16, default: 18 }),
+  },
+});
+

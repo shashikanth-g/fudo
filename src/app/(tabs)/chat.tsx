@@ -1,6 +1,6 @@
 import React from 'react';
-import { ChatPlaceholder } from '@/features/chat/components/chat-placeholder';
+import { ChatScreenContent } from '@/features/chat';
 
 export default function ChatScreen() {
-  return <ChatPlaceholder />;
+  return <ChatScreenContent />;
 }

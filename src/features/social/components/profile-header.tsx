@@ -1,8 +1,17 @@
-import React, { memo } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { memo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { Href, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Avatar } from '@/components/avatar';
 import { strings } from '@/config';
+import { useStartConversation } from '@/features/chat';
 import { useShare } from '@/features/share';
 import { useTheme } from '@/theme';
 import { PublicProfileResult } from '../types';
@@ -22,6 +31,23 @@ export const ProfileHeader = memo(function ProfileHeader({
 }: ProfileHeaderProps) {
   const { colors, radius, spacing, typography } = useTheme();
   const { shareProfile } = useShare();
+  const router = useRouter();
+  const startConversationMutation = useStartConversation();
+  const [isStartingChat, setIsStartingChat] = useState(false);
+
+  const handleMessagePress = async () => {
+    if (isStartingChat) return;
+    setIsStartingChat(true);
+    try {
+      const conversationId = await startConversationMutation.mutateAsync(profile.id);
+      router.push(`/conversation/${conversationId}` as Href);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : strings.chat.errors.generic;
+      Alert.alert(strings.common.error, msg);
+    } finally {
+      setIsStartingChat(false);
+    }
+  };
 
   const displayName = profile.display_name?.trim() || profile.username;
   const usernameHandle = `@${profile.username}`;
@@ -128,7 +154,7 @@ export const ProfileHeader = memo(function ProfileHeader({
         </Text>
       )}
 
-      {/* 3. Follow / Following & Share Action Buttons */}
+      {/* 3. Follow / Following, Message & Share Action Buttons */}
       <View style={[styles.actionRow, { marginTop: spacing.md, gap: spacing.sm }]}>
         {!profile.is_me && (
           <FollowButton
@@ -139,6 +165,51 @@ export const ProfileHeader = memo(function ProfileHeader({
             size="md"
             style={{ flex: 1 }}
           />
+        )}
+        {!profile.is_me && (
+          <TouchableOpacity
+            activeOpacity={0.75}
+            onPress={handleMessagePress}
+            disabled={isStartingChat}
+            accessibilityRole="button"
+            accessibilityLabel={strings.chat.message}
+            style={[
+              styles.shareProfileButton,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                borderRadius: radius.md,
+                paddingVertical: spacing.sm,
+                paddingHorizontal: spacing.md,
+                flex: 1,
+              },
+            ]}
+          >
+            {isStartingChat ? (
+              <ActivityIndicator size="small" color={colors.primary} />
+            ) : (
+              <>
+                <Ionicons
+                  name="chatbubble-outline"
+                  size={18}
+                  color={colors.text}
+                  style={{ marginRight: spacing.xs }}
+                />
+                <Text
+                  style={[
+                    styles.shareProfileText,
+                    {
+                      color: colors.text,
+                      fontFamily: typography.fontFamily.semiBold,
+                      fontSize: typography.sizes.sm,
+                    },
+                  ]}
+                >
+                  {strings.chat.message}
+                </Text>
+              </>
+            )}
+          </TouchableOpacity>
         )}
         <TouchableOpacity
           activeOpacity={0.75}
