@@ -17,6 +17,7 @@ import { chatName, strings } from '@/config';
 import { useSession } from '@/features/auth';
 import { useOnlineStatus } from '@/features/map/hooks';
 import { NotificationBell } from '@/features/notifications/components/notification-bell';
+import { dedupeById } from '@/lib/dedupe';
 import { useTheme } from '@/theme';
 import {
   useBlockUser,
@@ -60,8 +61,13 @@ export function ChatScreenContent() {
   const [actionPendingId, setActionPendingId] = useState<string | null>(null);
 
   const conversations = useMemo(() => {
-    return data?.pages.flatMap(page => page) ?? [];
-  }, [data]);
+    const raw = data?.pages.flatMap(page => page) ?? [];
+    return dedupeById(
+      raw,
+      item => item.conversation_id,
+      `ConversationsList (${activeTab})`
+    );
+  }, [data, activeTab]);
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -228,14 +234,17 @@ export function ChatScreenContent() {
   );
 
   const keyExtractor = useCallback(
-    (item: ConversationListItem) => item.conversation_id,
+    (item: ConversationListItem) => String(item.conversation_id),
     []
   );
 
   const renderFooter = useCallback(() => {
     if (!isFetchingNextPage) return null;
     return (
-      <View style={[styles.footerLoader, { paddingVertical: spacing.md }]}>
+      <View
+        key="conversations-footer-loader"
+        style={[styles.footerLoader, { paddingVertical: spacing.md }]}
+      >
         <ActivityIndicator size="small" color={colors.primary} />
       </View>
     );

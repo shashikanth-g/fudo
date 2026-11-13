@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { strings } from '@/config';
 import { useBlockUser, useBlockedUsers } from '@/features/chat';
 import { BlockedUserItem } from '@/features/chat/types';
+import { dedupeById } from '@/lib/dedupe';
 import { useTheme } from '@/theme';
 
 export default function BlockedUsersScreen() {
@@ -33,7 +34,8 @@ export default function BlockedUsersScreen() {
   const unblockMutation = useBlockUser();
 
   const blockedUsers = useMemo(() => {
-    return data?.pages.flatMap(page => page) ?? [];
+    const raw = data?.pages.flatMap(page => page) ?? [];
+    return dedupeById(raw, u => u.user_id, 'BlockedUsers');
   }, [data]);
 
   const handleBack = useCallback(() => {
@@ -190,14 +192,17 @@ export default function BlockedUsersScreen() {
   );
 
   const keyExtractor = useCallback(
-    (item: BlockedUserItem) => item.user_id,
+    (item: BlockedUserItem) => String(item.user_id),
     []
   );
 
   const renderFooter = useCallback(() => {
     if (!isFetchingNextPage) return null;
     return (
-      <View style={[styles.footerLoader, { paddingVertical: spacing.md }]}>
+      <View
+        key="blocked-footer-loader"
+        style={[styles.footerLoader, { paddingVertical: spacing.md }]}
+      >
         <ActivityIndicator size="small" color={colors.primary} />
       </View>
     );

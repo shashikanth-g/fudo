@@ -18,6 +18,7 @@ import { useSession } from '@/features/auth';
 import { useStartConversation } from '@/features/chat';
 import { useFollowList } from '@/features/social/hooks';
 import { FollowListItem } from '@/features/social/types';
+import { dedupeById } from '@/lib/dedupe';
 import { useTheme } from '@/theme';
 
 export default function NewConversationScreen() {
@@ -40,7 +41,8 @@ export default function NewConversationScreen() {
   const startMutation = useStartConversation();
 
   const followingUsers = useMemo(() => {
-    return data?.pages.flatMap(page => page) ?? [];
+    const raw = data?.pages.flatMap(page => page) ?? [];
+    return dedupeById(raw, u => u.user_id, 'NewConversation following');
   }, [data]);
 
   const filteredUsers = useMemo(() => {
@@ -193,14 +195,17 @@ export default function NewConversationScreen() {
   );
 
   const keyExtractor = useCallback(
-    (item: FollowListItem) => item.user_id,
+    (item: FollowListItem) => String(item.user_id),
     []
   );
 
   const renderFooter = useCallback(() => {
     if (!isFetchingNextPage) return null;
     return (
-      <View style={[styles.footerLoader, { paddingVertical: spacing.md }]}>
+      <View
+        key="new-conv-footer-loader"
+        style={[styles.footerLoader, { paddingVertical: spacing.md }]}
+      >
         <ActivityIndicator size="small" color={colors.primary} />
       </View>
     );

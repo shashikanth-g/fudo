@@ -15,6 +15,7 @@ import { Image } from 'expo-image';
 import { Href, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { strings } from '@/config';
+import { dedupeMessages } from '@/lib/dedupe';
 import {
   ChatInput,
   MessageBubble,
@@ -84,7 +85,8 @@ export default function ConversationScreen() {
   const blockMutation = useBlockUser();
 
   const messages: OptimisticChatMessageItem[] = useMemo(() => {
-    return messagesData?.pages.flatMap(page => page) ?? [];
+    const raw = messagesData?.pages.flatMap(page => page) ?? [];
+    return dedupeMessages(raw, 'ConversationScreen FlatList');
   }, [messagesData]);
 
   // Mark read when new messages arrive while screen is active
@@ -312,10 +314,14 @@ export default function ConversationScreen() {
         ? formatChatDateSeparator(item.created_at)
         : null;
 
+      const dateStr =
+        new Date(item.created_at).toISOString().split('T')[0] ?? 'date';
+      const sepKey = `sep-${dateStr}`;
+
       return (
-        <View>
+        <View key={`msg-row-${item.message_id}`}>
           {Boolean(separatorText) && (
-            <View style={styles.dateSeparatorRow}>
+            <View key={sepKey} style={styles.dateSeparatorRow}>
               <View
                 style={[
                   styles.dateSeparatorBadge,
@@ -354,14 +360,17 @@ export default function ConversationScreen() {
   );
 
   const keyExtractor = useCallback(
-    (item: OptimisticChatMessageItem) => item.tempId || item.message_id,
+    (item: OptimisticChatMessageItem) => String(item.message_id),
     []
   );
 
   const renderFooter = useCallback(() => {
     if (!isFetchingNextPage) return null;
     return (
-      <View style={[styles.loadingOlder, { paddingVertical: spacing.md }]}>
+      <View
+        key="messages-footer-loader"
+        style={[styles.loadingOlder, { paddingVertical: spacing.md }]}
+      >
         <ActivityIndicator size="small" color={colors.primary} />
       </View>
     );
