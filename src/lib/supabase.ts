@@ -6,6 +6,27 @@ import { AppState, AppStateStatus } from 'react-native';
 const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 
+const safeStorage = {
+  getItem: (key: string): Promise<string | null> | string | null => {
+    if (typeof window === 'undefined') {
+      return null;
+    }
+    return AsyncStorage.getItem(key);
+  },
+  setItem: (key: string, value: string): Promise<void> | void => {
+    if (typeof window === 'undefined') {
+      return;
+    }
+    return AsyncStorage.setItem(key, value);
+  },
+  removeItem: (key: string): Promise<void> | void => {
+    if (typeof window === 'undefined') {
+      return;
+    }
+    return AsyncStorage.removeItem(key);
+  },
+};
+
 function getMissingEnvVars(): string[] {
   const missing: string[] = [];
   if (!supabaseUrl || supabaseUrl.trim() === '') {
@@ -29,7 +50,7 @@ export function createSupabaseClient(): SupabaseClient {
 
   return createClient(supabaseUrl!, supabaseAnonKey!, {
     auth: {
-      storage: AsyncStorage,
+      storage: safeStorage,
       autoRefreshToken: true,
       persistSession: true,
       detectSessionInUrl: false,
