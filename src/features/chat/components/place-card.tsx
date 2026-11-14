@@ -15,6 +15,7 @@ interface PlaceCardProps {
   ratingCount: number | null;
   priceTier: number | null;
   isMine?: boolean;
+  onLongPress?: () => void;
 }
 
 export const PlaceCard = memo(function PlaceCard({
@@ -26,6 +27,7 @@ export const PlaceCard = memo(function PlaceCard({
   ratingCount,
   priceTier,
   isMine = false,
+  onLongPress,
 }: PlaceCardProps) {
   const router = useRouter();
   const { colors, typography, spacing, radius } = useTheme();
@@ -88,6 +90,7 @@ export const PlaceCard = memo(function PlaceCard({
     <TouchableOpacity
       activeOpacity={0.85}
       onPress={handlePress}
+      onLongPress={onLongPress}
       accessibilityRole="button"
       accessibilityLabel={`Place: ${placeName}, ${typeLabel}`}
       style={[

@@ -17,6 +17,7 @@ export interface ShareSheetProps {
   visible: boolean;
   onClose: () => void;
   onShare: () => void;
+  onSendInChat?: () => void;
   title?: string;
 }
 
@@ -24,6 +25,7 @@ export const ShareSheet = memo(function ShareSheet({
   visible,
   onClose,
   onShare,
+  onSendInChat,
   title = strings.share.share,
 }: ShareSheetProps) {
   const insets = useSafeAreaInsets();
@@ -67,6 +69,13 @@ export const ShareSheet = memo(function ShareSheet({
     // Small timeout to let modal dismiss cleanly before opening native share sheet
     setTimeout(() => {
       onShare();
+    }, 150);
+  };
+
+  const handleSendInChatPress = () => {
+    onClose();
+    setTimeout(() => {
+      onSendInChat?.();
     }, 150);
   };
 
@@ -131,6 +140,49 @@ export const ShareSheet = memo(function ShareSheet({
           >
             {title}
           </Text>
+
+          {/* Option: Send in chat (if supported for this content) */}
+          {Boolean(onSendInChat) && (
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={handleSendInChatPress}
+              accessibilityRole="button"
+              accessibilityLabel={strings.chat.sendInChat}
+              style={[
+                styles.optionButton,
+                {
+                  backgroundColor: colors.surfaceSubtle,
+                  borderRadius: radius.md,
+                  paddingVertical: spacing.md,
+                  paddingHorizontal: spacing.md,
+                  marginBottom: spacing.sm,
+                },
+              ]}
+            >
+              <View
+                style={[
+                  styles.optionIconContainer,
+                  { backgroundColor: colors.primaryMuted, borderRadius: radius.full },
+                ]}
+              >
+                <Ionicons name="paper-plane-outline" size={20} color={colors.primary} />
+              </View>
+              <View style={styles.optionTextWrapper}>
+                <Text
+                  style={[
+                    styles.optionTitle,
+                    {
+                      color: colors.text,
+                      fontFamily: typography.fontFamily.semiBold,
+                      fontSize: typography.sizes.sm,
+                    },
+                  ]}
+                >
+                  {strings.chat.sendInChat}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          )}
 
           {/* Option: Share via native sheet */}
           <TouchableOpacity

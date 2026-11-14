@@ -25,7 +25,8 @@ import {
   YumButton,
 } from '@/features/engagement';
 import { useOpenProfile } from '@/features/social';
-import { useShare } from '@/features/share';
+import { SendInChatSheet, useSendInChat } from '@/features/chat';
+import { ShareSheet, useShare } from '@/features/share';
 import { useTheme } from '@/theme';
 import { useDeletePost, usePost, useUpdatePost } from '../hooks';
 import { PostMedia } from './post-media';
@@ -89,21 +90,40 @@ export const PostScreenContent = memo(function PostScreenContent({
   const { data: isLiked = false } = usePostLikeState(id);
   const toggleLikeMutation = useToggleLike();
   const [isCommentsSheetOpen, setIsCommentsSheetOpen] = useState(false);
-  const [isShareOpen, setIsShareOpen] = useState(false);
+  const [isShareSheetOpen, setIsShareSheetOpen] = useState(false);
   const { sharePost } = useShare();
+  const {
+    isOpen: isSendInChatOpen,
+    target: sendInChatTarget,
+    openSendInChat,
+    closeSendInChat,
+  } = useSendInChat();
 
-  const handleSharePost = useCallback(async () => {
+  const handleSharePost = useCallback(() => {
     if (!post) return;
-    setIsShareOpen(true);
-    try {
-      await sharePost({
-        id: post.id,
-        dishName: post.dish_name,
-        placeName: post.places?.name,
-      });
-    } finally {
-      setIsShareOpen(false);
-    }
+    setIsShareSheetOpen(true);
+  }, [post]);
+
+  const handleSendInChatFromShare = useCallback(() => {
+    if (!post) return;
+    openSendInChat({
+      kind: 'post',
+      postId: post.id,
+      preview: {
+        title: post.dish_name || post.places?.name || 'Post',
+        subtitle: post.dish_name ? post.places?.name : undefined,
+        thumbnailUrl: post.media_urls?.[0],
+      },
+    });
+  }, [post, openSendInChat]);
+
+  const handleNativeShareFromShare = useCallback(() => {
+    if (!post) return;
+    void sharePost({
+      id: post.id,
+      dishName: post.dish_name,
+      placeName: post.places?.name,
+    });
   }, [post, sharePost]);
 
   const timeAgo = useMemo(() => {
@@ -328,7 +348,7 @@ export const PostScreenContent = memo(function PostScreenContent({
           mediaUrls={post.media_urls}
           thumbnailUrl={post.thumbnail_url}
           aspectRatio={1}
-          paused={!isScreenFocused || isCommentsSheetOpen || isShareOpen}
+          paused={!isScreenFocused || isCommentsSheetOpen || isShareSheetOpen || isSendInChatOpen}
         />
 
         {/* Engagement Action Bar */}
@@ -629,6 +649,21 @@ export const PostScreenContent = memo(function PostScreenContent({
         postId={id}
         commentCount={post.comment_count}
         onClose={() => setIsCommentsSheetOpen(false)}
+      />
+
+      {/* Share Options Sheet */}
+      <ShareSheet
+        visible={isShareSheetOpen}
+        onClose={() => setIsShareSheetOpen(false)}
+        onSendInChat={handleSendInChatFromShare}
+        onShare={handleNativeShareFromShare}
+      />
+
+      {/* Send in Chat Sheet */}
+      <SendInChatSheet
+        visible={isSendInChatOpen}
+        target={sendInChatTarget}
+        onClose={closeSendInChat}
       />
     </View>
   );

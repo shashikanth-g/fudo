@@ -33,8 +33,9 @@ import { getSessionScope, setSessionScope } from '../utils/scope-store';
 import { CravesSkeleton } from './craves-skeleton';
 import { FeedItem } from './feed-item';
 import { ScopeSwitch } from './scope-switch';
+import { SendInChatSheet, useSendInChat } from '@/features/chat';
 import { NotificationBell } from '@/features/notifications';
-import { useShare } from '@/features/share';
+import { ShareSheet, useShare } from '@/features/share';
 
 export const CravesScreen = memo(function CravesScreen() {
   const router = useRouter();
@@ -140,31 +141,50 @@ export const CravesScreen = memo(function CravesScreen() {
   });
 
   // Share state (pauses video playback while open)
-  const [isShareOpen, setIsShareOpen] = useState(false);
+  const [activeShareItem, setActiveShareItem] = useState<CravesFeedItem | null>(null);
+  const [isShareSheetOpen, setIsShareSheetOpen] = useState(false);
   const { sharePost } = useShare();
+  const {
+    isOpen: isSendInChatOpen,
+    target: sendInChatTarget,
+    openSendInChat,
+    closeSendInChat,
+  } = useSendInChat();
 
   const isPlaybackAllowed =
     isScreenFocused &&
     appState === 'active' &&
     !favouriteSheetVisible &&
     !commentsSheetState.visible &&
-    !isShareOpen;
+    !isShareSheetOpen &&
+    !isSendInChatOpen;
 
-  const handleSharePost = useCallback(
-    async (item: CravesFeedItem) => {
-      setIsShareOpen(true);
-      try {
-        await sharePost({
-          id: item.post_id,
-          dishName: item.dish_name,
-          placeName: item.place_name,
-        });
-      } finally {
-        setIsShareOpen(false);
-      }
-    },
-    [sharePost]
-  );
+  const handleSharePost = useCallback((item: CravesFeedItem) => {
+    setActiveShareItem(item);
+    setIsShareSheetOpen(true);
+  }, []);
+
+  const handleSendInChatFromShare = useCallback(() => {
+    if (!activeShareItem) return;
+    openSendInChat({
+      kind: 'post',
+      postId: activeShareItem.post_id,
+      preview: {
+        title: activeShareItem.dish_name || activeShareItem.place_name || 'Post',
+        subtitle: activeShareItem.dish_name ? activeShareItem.place_name : undefined,
+        thumbnailUrl: activeShareItem.thumbnail_url,
+      },
+    });
+  }, [activeShareItem, openSendInChat]);
+
+  const handleNativeShareFromShare = useCallback(() => {
+    if (!activeShareItem) return;
+    void sharePost({
+      id: activeShareItem.post_id,
+      dishName: activeShareItem.dish_name,
+      placeName: activeShareItem.place_name,
+    });
+  }, [activeShareItem, sharePost]);
 
   // Toggle Like Mutation
   const toggleLikeMutation = useToggleLike();
@@ -862,6 +882,21 @@ export const CravesScreen = memo(function CravesScreen() {
         postId={commentsSheetState.postId}
         commentCount={commentsSheetState.count}
         onClose={handleCloseCommentsSheet}
+      />
+
+      {/* Share Options Sheet */}
+      <ShareSheet
+        visible={isShareSheetOpen}
+        onClose={() => setIsShareSheetOpen(false)}
+        onSendInChat={handleSendInChatFromShare}
+        onShare={handleNativeShareFromShare}
+      />
+
+      {/* Send in Chat Sheet */}
+      <SendInChatSheet
+        visible={isSendInChatOpen}
+        target={sendInChatTarget}
+        onClose={closeSendInChat}
       />
     </View>
   );

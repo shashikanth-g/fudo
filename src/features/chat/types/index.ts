@@ -8,9 +8,15 @@ import {
   ConversationMemberRow,
   ConversationMemberState,
   ConversationRow,
+  DeleteMyMessageParams,
+  GetShareTargetsParams,
   MessageKind,
   MessageRow,
   MessageStatus,
+  ShareKind,
+  ShareRecipientResult,
+  ShareTargetItem,
+  ShareToUsersParams,
   UserBlockRow,
 } from '@/types/database';
 
@@ -24,9 +30,15 @@ export type {
   ConversationMemberRow,
   ConversationMemberState,
   ConversationRow,
+  DeleteMyMessageParams,
+  GetShareTargetsParams,
   MessageKind,
   MessageRow,
   MessageStatus,
+  ShareKind,
+  ShareRecipientResult,
+  ShareTargetItem,
+  ShareToUsersParams,
   UserBlockRow,
 };
 

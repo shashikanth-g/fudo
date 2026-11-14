@@ -7,6 +7,8 @@ import {
   ConversationListItem,
   ConversationMemberWithProfile,
   MemberProfileSummary,
+  ShareRecipientResult,
+  ShareTargetItem,
 } from '../types';
 
 /**
@@ -36,6 +38,21 @@ export function mapChatErrorMessage(err: unknown): string {
     if (msg.includes('that account does not exist')) {
       return strings.chat.errors.accountDoesNotExist;
     }
+    if (msg.includes('that post is not available')) {
+      return strings.chat.errors.postNoLongerAvailable;
+    }
+    if (msg.includes('that place is not available')) {
+      return strings.chat.errors.placeNotAvailable;
+    }
+    if (msg.includes('choose between 1 and 5 people')) {
+      return strings.chat.errors.choose1To5People;
+    }
+    if (msg.includes('could not send')) {
+      return strings.chat.errors.couldNotSend;
+    }
+    if (msg.includes('message not found')) {
+      return strings.chat.errors.messageNotFound;
+    }
     if (
       msg.includes('network request failed') ||
       msg.includes('failed to fetch') ||
@@ -47,6 +64,57 @@ export function mapChatErrorMessage(err: unknown): string {
     return err.message;
   }
   return strings.chat.errors.generic;
+}
+
+/**
+ * Friendly error mapping for individual recipient results during batch sharing.
+ */
+export function mapShareRecipientError(rawError: string | null | undefined): string {
+  if (!rawError) return strings.chat.errors.generic;
+  const msg = rawError.toLowerCase();
+  if (
+    msg.includes('cannot message this account') ||
+    msg.includes("can't message this account") ||
+    msg.includes("can't message this person")
+  ) {
+    return strings.chat.errors.cannotMessagePerson;
+  }
+  if (
+    msg.includes('wait for them to accept your request') ||
+    msg.includes("haven't accepted your request yet") ||
+    msg.includes("haven't accepted")
+  ) {
+    return strings.chat.errors.havenNotAccepted;
+  }
+  if (msg.includes('too many messages, slow down') || msg.includes('too many messages')) {
+    return strings.chat.errors.tooManyMessages;
+  }
+  if (
+    msg.includes('that post is not available') ||
+    msg.includes('post is no longer available')
+  ) {
+    return strings.chat.errors.postNoLongerAvailable;
+  }
+  if (msg.includes('that place is not available')) {
+    return strings.chat.errors.placeNotAvailable;
+  }
+  if (msg.includes('choose between 1 and 5 people')) {
+    return strings.chat.errors.choose1To5People;
+  }
+  if (msg.includes('could not send') || msg.includes("couldn't send")) {
+    return strings.chat.errors.couldNotSend;
+  }
+  if (msg.includes('message not found')) {
+    return strings.chat.errors.messageNotFound;
+  }
+  if (
+    msg.includes('network request failed') ||
+    msg.includes('failed to fetch') ||
+    msg.includes('offline')
+  ) {
+    return strings.chat.errors.offline;
+  }
+  return rawError;
 }
 
 /**
@@ -310,6 +378,75 @@ export async function getMyMembership(
     if (__DEV__) {
       console.warn('[getMyMembership] caught error:', err);
     }
+    throw new Error(mapChatErrorMessage(err));
+  }
+}
+
+/**
+ * Discovers candidate recipients for sharing (people followed or active direct chats).
+ */
+export async function getShareTargets(
+  query?: string | null,
+  pageOffset = 0,
+  pageSize = 30
+): Promise<ShareTargetItem[]> {
+  try {
+    const { data, error } = await supabase.rpc('get_share_targets', {
+      p_query: query?.trim() ? query.trim() : null,
+      p_page_size: pageSize,
+      p_page_offset: pageOffset,
+    });
+    if (error) throw error;
+    return (data as ShareTargetItem[]) ?? [];
+  } catch (err) {
+    throw new Error(mapChatErrorMessage(err));
+  }
+}
+
+export interface ShareToUsersPayload {
+  userIds: string[];
+  kind: 'post' | 'place';
+  postId?: string | null;
+  placeId?: string | null;
+  body?: string | null;
+}
+
+/**
+ * Batches sharing a post or place to between 1 and 5 recipients.
+ * Returns per-recipient results ({ target_user_id, ok, error, conversation_id }).
+ */
+export async function shareToUsers({
+  userIds,
+  kind,
+  postId,
+  placeId,
+  body,
+}: ShareToUsersPayload): Promise<ShareRecipientResult[]> {
+  try {
+    const { data, error } = await supabase.rpc('share_to_users', {
+      p_user_ids: userIds,
+      p_kind: kind,
+      p_post_id: postId ?? null,
+      p_place_id: placeId ?? null,
+      p_body: body?.trim() ? body.trim() : null,
+    });
+    if (error) throw error;
+    return (data as ShareRecipientResult[]) ?? [];
+  } catch (err) {
+    throw new Error(mapChatErrorMessage(err));
+  }
+}
+
+/**
+ * Deletes/unsends caller's own message and recomputes conversation state.
+ */
+export async function deleteMyMessage(messageId: string): Promise<void> {
+  try {
+    const { error } = await supabase.rpc('delete_my_message', {
+      p_message_id: messageId,
+    });
+    if (error) throw error;
+  } catch (err) {
     throw new Error(mapChatErrorMessage(err));
   }
 }

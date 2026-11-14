@@ -33,7 +33,8 @@ import {
   PlaceTimings,
 } from '@/types/database';
 import { PhotoThumbnail, PhotoViewer, useMyReview } from '@/features/reviews';
-import { useShare } from '@/features/share';
+import { SendInChatSheet, useSendInChat } from '@/features/chat';
+import { ShareSheet, useShare } from '@/features/share';
 import { usePlaceDetails, usePlaceDishes, usePlaceReviews } from '../hooks';
 import { Chip } from './chip';
 import { PlaceProfileSkeleton } from './place-profile-skeleton';
@@ -170,8 +171,34 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
     }
   }, [place]);
 
+  const [isShareSheetOpen, setIsShareSheetOpen] = useState(false);
   const { sharePlace } = useShare();
+  const {
+    isOpen: isSendInChatOpen,
+    target: sendInChatTarget,
+    openSendInChat,
+    closeSendInChat,
+  } = useSendInChat();
+
   const handleShare = useCallback(() => {
+    if (!place) return;
+    setIsShareSheetOpen(true);
+  }, [place]);
+
+  const handleSendInChatFromShare = useCallback(() => {
+    if (!place) return;
+    openSendInChat({
+      kind: 'place',
+      placeId: place.id,
+      preview: {
+        title: place.name,
+        subtitle: place.address ?? undefined,
+        thumbnailUrl: place.cover_url,
+      },
+    });
+  }, [place, openSendInChat]);
+
+  const handleNativeShareFromShare = useCallback(() => {
     if (!place) return;
     void sharePlace({ id: place.id, name: place.name });
   }, [place, sharePlace]);
@@ -1432,6 +1459,21 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
         onClose={() => setSheetVisible(false)}
         onSelect={handleSaveSelect}
         onRemove={handleSaveRemove}
+      />
+
+      {/* Share Options Sheet */}
+      <ShareSheet
+        visible={isShareSheetOpen}
+        onClose={() => setIsShareSheetOpen(false)}
+        onSendInChat={handleSendInChatFromShare}
+        onShare={handleNativeShareFromShare}
+      />
+
+      {/* Send in Chat Sheet */}
+      <SendInChatSheet
+        visible={isSendInChatOpen}
+        target={sendInChatTarget}
+        onClose={closeSendInChat}
       />
 
       {/* Place Photo Viewer */}

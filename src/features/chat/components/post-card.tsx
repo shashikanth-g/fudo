@@ -13,6 +13,7 @@ interface PostCardProps {
   dishName: string | null;
   placeName: string | null;
   isMine?: boolean;
+  onLongPress?: () => void;
 }
 
 export const PostCard = memo(function PostCard({
@@ -22,6 +23,7 @@ export const PostCard = memo(function PostCard({
   dishName,
   placeName,
   isMine = false,
+  onLongPress,
 }: PostCardProps) {
   const router = useRouter();
   const { colors, typography, spacing, radius } = useTheme();
@@ -73,6 +75,7 @@ export const PostCard = memo(function PostCard({
     <TouchableOpacity
       activeOpacity={0.85}
       onPress={handlePress}
+      onLongPress={onLongPress}
       accessibilityRole="button"
       accessibilityLabel={`Post: ${dishName || 'Dish'} at ${placeName || 'Restaurant'}`}
       style={[

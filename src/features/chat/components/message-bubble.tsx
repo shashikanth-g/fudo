@@ -1,5 +1,5 @@
-import React, { memo } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { memo, useCallback } from 'react';
+import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { strings } from '@/config';
 import { useTheme } from '@/theme';
@@ -12,12 +12,14 @@ interface MessageBubbleProps {
   message: OptimisticChatMessageItem;
   showTime?: boolean;
   onRetry?: (message: OptimisticChatMessageItem) => void;
+  onUnsend?: (messageId: string) => void;
 }
 
 export const MessageBubble = memo(function MessageBubble({
   message,
   showTime = true,
   onRetry,
+  onUnsend,
 }: MessageBubbleProps) {
   const { colors, typography, spacing, radius } = useTheme();
 
@@ -33,6 +35,40 @@ export const MessageBubble = memo(function MessageBubble({
     }
   };
 
+  const canUnsend = isMine && !isFailed && !isSending;
+
+  const handleLongPress = useCallback(() => {
+    if (!canUnsend || !onUnsend) return;
+
+    Alert.alert(
+      strings.chat.unsend,
+      undefined,
+      [
+        { text: strings.common.cancel, style: 'cancel' },
+        {
+          text: strings.chat.unsendAction,
+          style: 'destructive',
+          onPress: () => {
+            Alert.alert(
+              strings.chat.unsendTitle,
+              strings.chat.unsendConfirm,
+              [
+                { text: strings.common.cancel, style: 'cancel' },
+                {
+                  text: strings.chat.unsendAction,
+                  style: 'destructive',
+                  onPress: () => {
+                    onUnsend(message.message_id);
+                  },
+                },
+              ]
+            );
+          },
+        },
+      ]
+    );
+  }, [canUnsend, onUnsend, message.message_id]);
+
   return (
     <View
       style={[
@@ -44,7 +80,17 @@ export const MessageBubble = memo(function MessageBubble({
         },
       ]}
     >
-      <View
+      <TouchableOpacity
+        activeOpacity={canUnsend ? 0.9 : 1}
+        onLongPress={canUnsend ? handleLongPress : undefined}
+        delayLongPress={350}
+        disabled={!canUnsend}
+        accessibilityRole="none"
+        accessibilityLabel={
+          message.kind === 'text'
+            ? `${isMine ? 'You said' : 'Message'}: ${message.body || ''}, ${timeLabel}`
+            : undefined
+        }
         style={[
           styles.bubble,
           {
@@ -105,6 +151,7 @@ export const MessageBubble = memo(function MessageBubble({
             dishName={message.post_dish_name}
             placeName={message.post_place_name}
             isMine={isMine}
+            onLongPress={canUnsend ? handleLongPress : undefined}
           />
         )}
 
@@ -119,9 +166,10 @@ export const MessageBubble = memo(function MessageBubble({
             ratingCount={message.place_rating_count}
             priceTier={message.place_price_tier}
             isMine={isMine}
+            onLongPress={canUnsend ? handleLongPress : undefined}
           />
         )}
-      </View>
+      </TouchableOpacity>
 
       {/* Status & Time */}
       <View style={[styles.metaRow, { marginTop: 2 }]}>

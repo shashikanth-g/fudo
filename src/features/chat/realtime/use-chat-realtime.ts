@@ -98,6 +98,18 @@ export function useChatRealtime(userId: string | null | undefined): void {
       .on(
         'postgres_changes',
         {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'messages',
+        },
+        payload => {
+          const updatedMsg = (payload.new || payload.old) as { conversation_id?: string };
+          handleRefreshAll(updatedMsg?.conversation_id ?? null);
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
           event: '*',
           schema: 'public',
           table: 'conversation_members',

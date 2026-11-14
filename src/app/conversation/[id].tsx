@@ -30,6 +30,7 @@ import {
   useMyMembership,
   useRespondToRequest,
   useSendMessage,
+  useUnsendMessage,
 } from '@/features/chat';
 import { formatChatDateSeparator } from '@/features/chat/utils/date-format';
 import { useOnlineStatus } from '@/features/map/hooks';
@@ -80,6 +81,7 @@ export default function ConversationScreen() {
   } = useMessages(conversationId);
 
   const sendMutation = useSendMessage(conversationId);
+  const unsendMutation = useUnsendMessage(conversationId);
   const respondMutation = useRespondToRequest();
   const leaveMutation = useLeaveConversation();
   const blockMutation = useBlockUser();
@@ -254,6 +256,13 @@ export default function ConversationScreen() {
     [sendMutation]
   );
 
+  const handleUnsend = useCallback(
+    (messageId: string) => {
+      unsendMutation.mutate({ messageId });
+    },
+    [unsendMutation]
+  );
+
   const handleAcceptRequest = useCallback(async () => {
     try {
       await respondMutation.mutateAsync({
@@ -352,11 +361,12 @@ export default function ConversationScreen() {
           <MessageBubble
             message={item}
             onRetry={handleRetryMessage}
+            onUnsend={handleUnsend}
           />
         </View>
       );
     },
-    [messages, colors, typography, spacing, radius, handleRetryMessage]
+    [messages, colors, typography, spacing, radius, handleRetryMessage, handleUnsend]
   );
 
   const keyExtractor = useCallback(
