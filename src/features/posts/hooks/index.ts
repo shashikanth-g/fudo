@@ -51,14 +51,15 @@ export function useMyPostCount() {
 export function usePost(id: string | null | undefined) {
   const { user } = useSession();
   const userId = user?.id ?? '';
+  const cleanId = id?.trim() ?? '';
 
-  return useQuery<PostDetails, Error>({
-    queryKey: ['posts', 'detail', id, userId],
-    queryFn: () => {
-      if (!id) throw new Error('Post ID required');
-      return getPost(id);
+  return useQuery<PostDetails | null, Error>({
+    queryKey: ['posts', 'detail', cleanId, userId],
+    queryFn: async () => {
+      if (!cleanId) return null;
+      return getPost(cleanId);
     },
-    enabled: Boolean(id),
+    enabled: Boolean(cleanId),
     staleTime: 1000 * 60 * 2,
   });
 }

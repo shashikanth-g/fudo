@@ -145,6 +145,7 @@ export const MessageBubble = memo(function MessageBubble({
         {/* Post Kind */}
         {message.kind === 'post' && (
           <PostCard
+            messageId={message.message_id}
             postId={message.post_id}
             thumbnailUrl={message.post_thumbnail_url}
             mediaType={message.post_media_type}

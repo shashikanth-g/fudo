@@ -7,6 +7,7 @@ import { strings } from '@/config';
 import { useTheme } from '@/theme';
 
 interface PostCardProps {
+  messageId?: string;
   postId: string | null;
   thumbnailUrl: string | null;
   mediaType: string | null;
@@ -17,6 +18,7 @@ interface PostCardProps {
 }
 
 export const PostCard = memo(function PostCard({
+  messageId,
   postId,
   thumbnailUrl,
   mediaType,
@@ -66,9 +68,20 @@ export const PostCard = memo(function PostCard({
   }
 
   const handlePress = () => {
-    if (postId) {
-      router.push(`/post/${postId}`);
+    if (!postId) return;
+    const cleanPostId = postId.trim();
+    if (!cleanPostId) return;
+    const targetRoute = `/post/${cleanPostId}` as const;
+
+    if (__DEV__) {
+      console.warn('[PostCard press]', {
+        message_id: messageId ?? null,
+        post_id: cleanPostId,
+        route: targetRoute,
+      });
     }
+
+    router.push(targetRoute);
   };
 
   return (

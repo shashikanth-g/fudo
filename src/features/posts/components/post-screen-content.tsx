@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -24,7 +24,7 @@ import {
   useToggleLike,
   YumButton,
 } from '@/features/engagement';
-import { useOpenProfile } from '@/features/social';
+import { useOpenProfile } from '@/features/social/utils/open-profile';
 import { SendInChatSheet, useSendInChat } from '@/features/chat';
 import { ShareSheet, useShare } from '@/features/share';
 import { useTheme } from '@/theme';
@@ -64,9 +64,30 @@ export const PostScreenContent = memo(function PostScreenContent({
   const { user } = useSession();
   const openProfile = useOpenProfile();
 
-  const { data: post, isLoading, isError, refetch } = usePost(id);
+  const { data: post, isLoading, isError, error, refetch } = usePost(id);
   const deleteMutation = useDeletePost();
   const updateMutation = useUpdatePost(id);
+
+  // Diagnostic branch calculation and DEV logging
+  const currentBranch = useMemo<'loading' | 'error' | 'not found' | 'content'>(() => {
+    if (isLoading) return 'loading';
+    if (isError) return 'error';
+    if (!post || post.status !== 'active') return 'not found';
+    return 'content';
+  }, [isLoading, isError, post]);
+
+  useEffect(() => {
+    if (__DEV__) {
+      console.warn('[PostScreenContent query state]', {
+        received_id: id,
+        row_count: post ? 1 : 0,
+        post_status: post?.status ?? null,
+        error_code: (error as { code?: string } | null)?.code ?? null,
+        error_message: error?.message ?? null,
+        branch: currentBranch,
+      });
+    }
+  }, [id, post, error, currentBranch]);
 
   // Playback focus state
   const [isScreenFocused, setIsScreenFocused] = useState(true);
@@ -201,8 +222,76 @@ export const PostScreenContent = memo(function PostScreenContent({
     );
   }
 
-  // 2. Error State / Not Found State
-  if (isError || !post || post.status !== 'active') {
+  // 2. Error State
+  if (isError) {
+    return (
+      <View
+        style={[
+          styles.container,
+          {
+            backgroundColor: colors.background,
+            paddingTop: insets.top,
+            paddingHorizontal: spacing.xl,
+          },
+        ]}
+      >
+        <TouchableOpacity
+          onPress={handleSafeBack}
+          accessibilityRole="button"
+          accessibilityLabel="Go back"
+          style={[styles.backNavButton, { marginTop: spacing.md }]}
+        >
+          <Ionicons name="arrow-back" size={24} color={colors.text} />
+        </TouchableOpacity>
+
+        <View style={styles.errorContent}>
+          <Ionicons
+            name="alert-circle-outline"
+            size={56}
+            color={colors.danger}
+            style={{ marginBottom: spacing.md }}
+          />
+          <Text
+            style={[
+              styles.errorTitle,
+              {
+                color: colors.text,
+                fontFamily: typography.fontFamily.bold,
+                fontSize: typography.sizes.xl,
+                textAlign: 'center',
+              },
+            ]}
+          >
+            {strings.common.error}
+          </Text>
+          <Text
+            style={[
+              styles.errorSubtitle,
+              {
+                color: colors.textMuted,
+                fontFamily: typography.fontFamily.regular,
+                fontSize: typography.sizes.sm,
+                textAlign: 'center',
+                marginTop: spacing.xs,
+                marginBottom: spacing.lg,
+              },
+            ]}
+          >
+            {error?.message || strings.posts.errors.generic}
+          </Text>
+
+          <Button
+            title={strings.common.retry}
+            onPress={() => refetch()}
+            variant="primary"
+          />
+        </View>
+      </View>
+    );
+  }
+
+  // 3. Not Found State (Real null result or inactive status)
+  if (!post || post.status !== 'active') {
     return (
       <View
         style={[
@@ -259,11 +348,11 @@ export const PostScreenContent = memo(function PostScreenContent({
             {strings.posts.notFoundMessage}
           </Text>
 
-          {isError ? (
-            <Button title={strings.common.retry} onPress={() => refetch()} variant="primary" />
-          ) : (
-            <Button title={strings.posts.backToExplore} onPress={handleSafeBack} variant="secondary" />
-          )}
+          <Button
+            title={strings.posts.backToExplore}
+            onPress={handleSafeBack}
+            variant="secondary"
+          />
         </View>
       </View>
     );
@@ -422,18 +511,28 @@ export const PostScreenContent = memo(function PostScreenContent({
               size="md"
             />
             <View style={{ flex: 1, marginLeft: spacing.sm }}>
-              <Text
-                style={[
-                  styles.authorName,
-                  {
-                    color: colors.text,
-                    fontFamily: typography.fontFamily.semiBold,
-                    fontSize: typography.sizes.base,
-                  },
-                ]}
-              >
-                {authorName}
-              </Text>
+              <View style={styles.authorNameRow}>
+                <Text
+                  style={[
+                    styles.authorName,
+                    {
+                      color: colors.text,
+                      fontFamily: typography.fontFamily.semiBold,
+                      fontSize: typography.sizes.base,
+                    },
+                  ]}
+                >
+                  {authorName}
+                </Text>
+                {Boolean(post.profiles?.is_verified) && (
+                  <Ionicons
+                    name="checkmark-circle"
+                    size={14}
+                    color={colors.primary}
+                    style={{ marginLeft: 4 }}
+                  />
+                )}
+              </View>
               <View style={styles.subAuthorRow}>
                 {Boolean(authorHandle) && (
                   <Text
@@ -708,6 +807,10 @@ const styles = StyleSheet.create({
   },
   infoSection: {},
   authorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  authorNameRow: {
     flexDirection: 'row',
     alignItems: 'center',
   },

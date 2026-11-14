@@ -17,7 +17,7 @@ import { Button } from '@/components/button';
 import { strings } from '@/config';
 import { useBlockUser } from '@/features/chat';
 import { useOnlineStatus } from '@/features/map/hooks';
-import { PostGridItem } from '@/features/posts';
+import { PostGridItem } from '@/features/posts/components/post-grid-item';
 import { useTheme } from '@/theme';
 import { usePublicProfile, useUserPosts } from '../hooks';
 import { UserPostItem } from '../types';
