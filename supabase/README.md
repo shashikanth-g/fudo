@@ -37,6 +37,7 @@ Execute the SQL files in `supabase/migrations/` in the following numerical order
 | **23** | [`023_follows_profiles.sql`](./migrations/023_follows_profiles.sql)                 | Follows table hardening, exact counter recomputation (`update_follow_counts`), rate limiting (60/hour), target validation, and profile RPCs (`set_follow`, `get_public_profile`, `get_follow_list`, `get_user_posts`). |
 | **24** | [`024_notifications.sql`](./migrations/024_notifications.sql)                 | In-app notifications: `notifications` table (types `yum`, `comment`, `follow`, `review`, `review_reply`), creation & cleanup triggers, RLS, and RPCs (`get_notifications`, `get_unread_notification_count`, `mark_notifications_read`, `delete_my_notification`). |
 | **25** | [`025_chat.sql`](./migrations/025_chat.sql)                                         | Realtime chat & direct messaging: `conversations`, `conversation_members`, `messages`, and `user_blocks` tables, strict RLS & Realtime publication, message request workflow, 3-message limit for unanswered requests, user blocking, and discovery RPCs (`start_direct_conversation`, `send_message`, `respond_to_request`, `get_conversations`, `get_messages`, `get_unread_chat_count`, `get_request_count`). |
+| **26** | [`026_chat_sharing.sql`](./migrations/026_chat_sharing.sql)                         | Chat sharing & message deletion: `get_share_targets()` candidate discovery (profiles followed and active direct chats, search filtering, recent sorting), `share_to_users()` batch-sharing RPC (1 to 5 recipients limit with isolated per-recipient exception handling), and `delete_my_message()` message deletion RPC (marks status as 'removed' and recomputes conversation activity and preview). |
 
 
 ---
@@ -1120,6 +1121,24 @@ select public.get_unread_chat_count();
 
 -- 7. Block a user
 select public.set_user_block('00000000-0000-0000-0000-000000000002'::uuid, true);
+```
+
+### 14. Test Chat Sharing & Message Deletion (`026_chat_sharing.sql`)
+
+```sql
+-- 1. Discover share targets (search query optional; recent chats sorted first)
+select * from public.get_share_targets('ravi', 30, 0);
+
+-- 2. Share a post or place to 1-5 users (strict 1 to 5 recipient limit, per-recipient error reporting)
+select * from public.share_to_users(
+  p_user_ids := array['00000000-0000-0000-0000-000000000002'::uuid],
+  p_kind := 'post',
+  p_post_id := '22222222-2222-2222-2222-222222222222'::uuid,
+  p_body := 'Check this out!'
+);
+
+-- 3. Delete/unsend own message (marks status as 'removed' and recomputes conversation preview)
+select public.delete_my_message('33333333-3333-3333-3333-333333333333'::uuid);
 ```
 
 ---

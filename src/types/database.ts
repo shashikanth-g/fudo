@@ -1076,6 +1076,44 @@ export interface ChatMessageItem {
   place_price_tier: PriceTier | number | null;
 }
 
+export interface GetShareTargetsParams {
+  p_query?: string | null;
+  p_page_size?: number;
+  p_page_offset?: number;
+}
+
+export interface ShareTargetItem {
+  user_id: string;
+  username: string;
+  display_name: string | null;
+  avatar_url: string | null;
+  is_verified: boolean;
+  conversation_id: string | null;
+  last_message_at: string | null;
+  is_recent: boolean;
+}
+
+export type ShareKind = 'post' | 'place';
+
+export interface ShareToUsersParams {
+  p_user_ids: string[];
+  p_kind: ShareKind | string;
+  p_post_id?: string | null;
+  p_place_id?: string | null;
+  p_body?: string | null;
+}
+
+export interface ShareRecipientResult {
+  target_user_id: string;
+  ok: boolean;
+  error: string | null;
+  conversation_id: string | null;
+}
+
+export interface DeleteMyMessageParams {
+  p_message_id: string;
+}
+
 
 
 
