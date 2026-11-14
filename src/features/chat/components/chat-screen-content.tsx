@@ -420,6 +420,23 @@ export function ChatScreenContent() {
         <View style={styles.headerActions}>
           <TouchableOpacity
             activeOpacity={0.75}
+            onPress={() => router.push('/group/new' as Href)}
+            accessibilityRole="button"
+            accessibilityLabel={strings.chat.newGroup}
+            style={[
+              styles.iconButton,
+              {
+                backgroundColor: colors.surfaceSubtle,
+                borderRadius: radius.full,
+                marginRight: spacing.sm,
+              },
+            ]}
+          >
+            <Ionicons name="people-outline" size={20} color={colors.text} />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            activeOpacity={0.75}
             onPress={() => router.push('/conversation/new' as Href)}
             accessibilityRole="button"
             accessibilityLabel={strings.chat.newChat}

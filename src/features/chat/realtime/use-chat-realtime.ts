@@ -52,6 +52,9 @@ export function useChatRealtime(userId: string | null | undefined): void {
         void queryClient.invalidateQueries({
           queryKey: ['chat', 'membership', userId, openConvId],
         });
+        void queryClient.invalidateQueries({
+          queryKey: ['chat', 'group-members', userId, openConvId],
+        });
       }
     };
 
@@ -113,7 +116,6 @@ export function useChatRealtime(userId: string | null | undefined): void {
           event: '*',
           schema: 'public',
           table: 'conversation_members',
-          filter: `user_id=eq.${userId}`,
         },
         payload => {
           const memberRecord = (payload.new || payload.old) as {

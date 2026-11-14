@@ -199,6 +199,60 @@ export default function NewConversationScreen() {
     []
   );
 
+  const renderHeader = useCallback(() => {
+    return (
+      <TouchableOpacity
+        activeOpacity={0.7}
+        onPress={() => router.push('/group/new' as Href)}
+        accessibilityRole="button"
+        accessibilityLabel={strings.chat.newGroup}
+        style={[
+          styles.newGroupRow,
+          {
+            paddingHorizontal: spacing.md,
+            paddingVertical: spacing.md,
+            borderBottomColor: colors.border,
+            borderBottomWidth: StyleSheet.hairlineWidth,
+            backgroundColor: colors.background,
+          },
+        ]}
+      >
+        <View
+          style={[
+            styles.newGroupIconCircle,
+            {
+              backgroundColor: colors.primaryMuted,
+              borderRadius: radius.full,
+              width: 44,
+              height: 44,
+              alignItems: 'center',
+              justifyContent: 'center',
+              marginRight: 12,
+            },
+          ]}
+        >
+          <Ionicons name="people" size={22} color={colors.primary} />
+        </View>
+
+        <Text
+          style={[
+            styles.newGroupText,
+            {
+              color: colors.text,
+              fontFamily: typography.fontFamily.semiBold,
+              fontSize: typography.sizes.base,
+              flex: 1,
+            },
+          ]}
+        >
+          {strings.chat.newGroup}
+        </Text>
+
+        <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+      </TouchableOpacity>
+    );
+  }, [router, colors, typography, spacing, radius]);
+
   const renderFooter = useCallback(() => {
     if (!isFetchingNextPage) return null;
     return (
@@ -388,6 +442,7 @@ export default function NewConversationScreen() {
         data={filteredUsers}
         renderItem={renderItem}
         keyExtractor={keyExtractor}
+        ListHeaderComponent={renderHeader}
         onEndReached={handleEndReached}
         onEndReachedThreshold={0.3}
         ListFooterComponent={renderFooter}
@@ -424,6 +479,12 @@ const styles = StyleSheet.create({
     flex: 1,
     height: '100%',
   },
+  newGroupRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  newGroupIconCircle: {},
+  newGroupText: {},
   userRow: {
     flexDirection: 'row',
     alignItems: 'center',

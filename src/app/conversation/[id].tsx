@@ -18,6 +18,7 @@ import { strings } from '@/config';
 import { dedupeMessages } from '@/lib/dedupe';
 import {
   ChatInput,
+  GroupAvatar,
   MessageBubble,
   MessageListSkeleton,
   OptimisticChatMessageItem,
@@ -25,6 +26,8 @@ import {
   markRead,
   setActiveConversationId,
   useBlockUser,
+  useConversationDetails,
+  useGroupMembers,
   useLeaveConversation,
   useMessages,
   useMyMembership,
@@ -69,6 +72,12 @@ export default function ConversationScreen() {
     refetch: refetchMembership,
   } = useMyMembership(conversationId);
 
+  const { data: conversation } = useConversationDetails(conversationId);
+  const isGroup = conversation?.kind === 'group';
+  const { data: groupMembers = [] } = useGroupMembers(isGroup ? conversationId : null);
+  const groupTitle = conversation?.title || strings.chat.defaultGroupTitle;
+  const isLeft = membershipData?.myMembership?.state === 'left';
+
   const {
     data: messagesData,
     isLoading: isMessagesLoading,
@@ -107,10 +116,9 @@ export default function ConversationScreen() {
   const isOtherVerified = otherUser?.is_verified ?? false;
 
   const isPendingFromRoute = params.is_request === '1' || params.is_request === 'true';
-  const isPendingIncoming = membershipData
-    ? membershipData.isPendingIncoming
-    : isPendingFromRoute;
-  const isPendingOutgoing = membershipData?.isPendingOutgoing ?? false;
+  const isPendingIncoming =
+    !isGroup && (membershipData ? membershipData.isPendingIncoming : isPendingFromRoute);
+  const isPendingOutgoing = !isGroup && (membershipData?.isPendingOutgoing ?? false);
 
   const handleBack = useCallback(() => {
     if (router.canGoBack()) {
@@ -126,7 +134,20 @@ export default function ConversationScreen() {
     }
   }, [otherUserId, router]);
 
-  const handleLeave = useCallback(() => {
+  const handleOpenGroupInfo = useCallback(() => {
+    router.push(`/group/${conversationId}` as Href);
+  }, [conversationId, router]);
+
+  const handleOpenSenderProfile = useCallback(
+    (senderId: string) => {
+      if (senderId) {
+        router.push(`/user/${senderId}` as Href);
+      }
+    },
+    [router]
+  );
+
+  const handleLeaveDirect = useCallback(() => {
     Alert.alert(
       strings.chat.leaveChatTitle,
       strings.chat.leaveChatMessage,
@@ -134,6 +155,30 @@ export default function ConversationScreen() {
         { text: strings.common.cancel, style: 'cancel' },
         {
           text: strings.chat.leaveChatConfirm,
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await leaveMutation.mutateAsync(conversationId);
+              handleBack();
+            } catch (err: unknown) {
+              const msg =
+                err instanceof Error ? err.message : strings.chat.errors.generic;
+              Alert.alert(strings.common.error, msg);
+            }
+          },
+        },
+      ]
+    );
+  }, [conversationId, leaveMutation, handleBack]);
+
+  const handleLeaveGroup = useCallback(() => {
+    Alert.alert(
+      strings.chat.leaveGroupTitle,
+      strings.chat.leaveGroupMessage,
+      [
+        { text: strings.common.cancel, style: 'cancel' },
+        {
+          text: strings.chat.leaveGroupConfirm,
           style: 'destructive',
           onPress: async () => {
             try {
@@ -188,6 +233,24 @@ export default function ConversationScreen() {
       { text: strings.common.cancel, style: 'cancel' },
     ];
 
+    if (isGroup) {
+      options.push({
+        text: strings.chat.groupInfo,
+        onPress: handleOpenGroupInfo,
+      });
+
+      if (!isLeft) {
+        options.push({
+          text: strings.chat.leaveGroup,
+          style: 'destructive',
+          onPress: handleLeaveGroup,
+        });
+      }
+
+      Alert.alert(groupTitle, undefined, options);
+      return;
+    }
+
     if (otherUserId) {
       options.push({
         text: strings.chat.viewProfile,
@@ -203,17 +266,22 @@ export default function ConversationScreen() {
     options.push({
       text: strings.chat.leaveChat,
       style: 'destructive',
-      onPress: handleLeave,
+      onPress: handleLeaveDirect,
     });
 
     Alert.alert(otherDisplayName, undefined, options);
   }, [
+    isGroup,
+    groupTitle,
+    isLeft,
+    handleOpenGroupInfo,
+    handleLeaveGroup,
     otherDisplayName,
     otherUserId,
     otherUsername,
     handleOpenProfile,
     handleBlockToggle,
-    handleLeave,
+    handleLeaveDirect,
   ]);
 
   const handleSend = useCallback(
@@ -327,6 +395,19 @@ export default function ConversationScreen() {
         new Date(item.created_at).toISOString().split('T')[0] ?? 'date';
       const sepKey = `sep-${dateStr}`;
 
+      // Group sender run calculation:
+      // Chronological run start is the oldest message of the run (nextItem is older)
+      const isMine = item.is_mine;
+      const isRunStart =
+        !isMine &&
+        isGroup &&
+        (!nextItem ||
+          nextItem.sender_id !== item.sender_id ||
+          Math.abs(
+            new Date(item.created_at).getTime() -
+              new Date(nextItem.created_at).getTime()
+          ) > 5 * 60 * 1000);
+
       return (
         <View key={`msg-row-${item.message_id}`}>
           {Boolean(separatorText) && (
@@ -360,13 +441,26 @@ export default function ConversationScreen() {
 
           <MessageBubble
             message={item}
+            isGroup={isGroup}
+            showSenderHeader={isRunStart}
+            onPressSender={handleOpenSenderProfile}
             onRetry={handleRetryMessage}
             onUnsend={handleUnsend}
           />
         </View>
       );
     },
-    [messages, colors, typography, spacing, radius, handleRetryMessage, handleUnsend]
+    [
+      messages,
+      isGroup,
+      colors,
+      typography,
+      spacing,
+      radius,
+      handleOpenSenderProfile,
+      handleRetryMessage,
+      handleUnsend,
+    ]
   );
 
   const keyExtractor = useCallback(
@@ -541,42 +635,16 @@ export default function ConversationScreen() {
           <Ionicons name="arrow-back" size={24} color={colors.text} />
         </TouchableOpacity>
 
-        <TouchableOpacity
-          activeOpacity={0.8}
-          onPress={handleOpenProfile}
-          accessibilityRole="button"
-          accessibilityLabel={`View ${otherDisplayName}'s profile`}
-          style={styles.headerProfileTarget}
-        >
-          {otherAvatarUrl ? (
-            <Image
-              source={{ uri: otherAvatarUrl }}
-              style={[
-                styles.headerAvatar,
-                {
-                  backgroundColor: colors.surfaceSubtle,
-                  borderRadius: radius.full,
-                },
-              ]}
-              contentFit="cover"
-              transition={150}
-            />
-          ) : (
-            <View
-              style={[
-                styles.headerAvatarPlaceholder,
-                {
-                  backgroundColor: colors.primaryMuted,
-                  borderRadius: radius.full,
-                },
-              ]}
-            >
-              <Ionicons name="person" size={18} color={colors.primary} />
-            </View>
-          )}
-
-          <View style={styles.headerTextGroup}>
-            <View style={styles.headerTitleRow}>
+        {isGroup ? (
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={handleOpenGroupInfo}
+            accessibilityRole="button"
+            accessibilityLabel={`${groupTitle}, ${strings.chat.groupInfo}`}
+            style={styles.headerProfileTarget}
+          >
+            <GroupAvatar size={36} style={{ marginRight: 8 }} />
+            <View style={styles.headerTextGroup}>
               <Text
                 numberOfLines={1}
                 style={[
@@ -588,19 +656,8 @@ export default function ConversationScreen() {
                   },
                 ]}
               >
-                {otherDisplayName}
+                {groupTitle}
               </Text>
-              {isOtherVerified && (
-                <Ionicons
-                  name="checkmark-circle"
-                  size={14}
-                  color={colors.primary}
-                  style={{ marginLeft: 2 }}
-                />
-              )}
-            </View>
-
-            {Boolean(otherUsername) && (
               <Text
                 numberOfLines={1}
                 style={[
@@ -612,11 +669,93 @@ export default function ConversationScreen() {
                   },
                 ]}
               >
-                @{otherUsername}
+                {groupMembers.length === 1
+                  ? strings.chat.groupMembersCountOne
+                  : strings.chat.groupMembersCount.replace(
+                      '{count}',
+                      String(groupMembers.length)
+                    )}
               </Text>
+            </View>
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={handleOpenProfile}
+            accessibilityRole="button"
+            accessibilityLabel={`View ${otherDisplayName}'s profile`}
+            style={styles.headerProfileTarget}
+          >
+            {otherAvatarUrl ? (
+              <Image
+                source={{ uri: otherAvatarUrl }}
+                style={[
+                  styles.headerAvatar,
+                  {
+                    backgroundColor: colors.surfaceSubtle,
+                    borderRadius: radius.full,
+                  },
+                ]}
+                contentFit="cover"
+                transition={150}
+              />
+            ) : (
+              <View
+                style={[
+                  styles.headerAvatarPlaceholder,
+                  {
+                    backgroundColor: colors.primaryMuted,
+                    borderRadius: radius.full,
+                  },
+                ]}
+              >
+                <Ionicons name="person" size={18} color={colors.primary} />
+              </View>
             )}
-          </View>
-        </TouchableOpacity>
+
+            <View style={styles.headerTextGroup}>
+              <View style={styles.headerTitleRow}>
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.headerName,
+                    {
+                      color: colors.text,
+                      fontFamily: typography.fontFamily.bold,
+                      fontSize: typography.sizes.base,
+                    },
+                  ]}
+                >
+                  {otherDisplayName}
+                </Text>
+                {isOtherVerified && (
+                  <Ionicons
+                    name="checkmark-circle"
+                    size={14}
+                    color={colors.primary}
+                    style={{ marginLeft: 2 }}
+                  />
+                )}
+              </View>
+
+              {Boolean(otherUsername) && (
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.headerHandle,
+                    {
+                      color: colors.textMuted,
+                      fontFamily: typography.fontFamily.regular,
+                      fontSize: typography.sizes.xs,
+                    },
+                  ]}
+                >
+                  @{otherUsername}
+                </Text>
+              )}
+            </View>
+          </TouchableOpacity>
+        )}
 
         <TouchableOpacity
           activeOpacity={0.7}
@@ -716,7 +855,7 @@ export default function ConversationScreen() {
         />
       )}
 
-      {/* Bottom Bar: Request Banner OR Block Notice OR Chat Input */}
+      {/* Bottom Bar: Request Banner OR Left Notice OR Block Notice OR Chat Input */}
       {isPendingIncoming ? (
         <RequestBanner
           username={otherUsername}
@@ -724,6 +863,33 @@ export default function ConversationScreen() {
           onDecline={() => void handleDeclineRequest()}
           isLoading={respondMutation.isPending}
         />
+      ) : isLeft ? (
+        <View
+          style={[
+            styles.leftGroupFooter,
+            {
+              backgroundColor: colors.surface,
+              borderTopColor: colors.border,
+              paddingBottom: Math.max(insets.bottom, 12),
+              paddingTop: 12,
+              paddingHorizontal: spacing.md,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              styles.leftGroupText,
+              {
+                color: colors.textMuted,
+                fontFamily: typography.fontFamily.medium,
+                fontSize: typography.sizes.sm,
+                textAlign: 'center',
+              },
+            ]}
+          >
+            {strings.chat.youLeftGroup}
+          </Text>
+        </View>
       ) : (
         <ChatInput
           onSend={handleSend}
@@ -810,4 +976,10 @@ const styles = StyleSheet.create({
   stateSubtitle: {},
   backActionBtn: {},
   backActionText: {},
+  leftGroupFooter: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  leftGroupText: {},
 });

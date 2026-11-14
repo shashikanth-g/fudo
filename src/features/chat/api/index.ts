@@ -6,6 +6,9 @@ import {
   ConversationFilter,
   ConversationListItem,
   ConversationMemberWithProfile,
+  ConversationRow,
+  GroupCandidateItem,
+  GroupMemberItem,
   MemberProfileSummary,
   ShareRecipientResult,
   ShareTargetItem,
@@ -52,6 +55,39 @@ export function mapChatErrorMessage(err: unknown): string {
     }
     if (msg.includes('message not found')) {
       return strings.chat.errors.messageNotFound;
+    }
+    if (msg.includes('give the group a name')) {
+      return strings.chat.errors.groupNameRequired;
+    }
+    if (msg.includes('choose between 1 and 19 people')) {
+      return strings.chat.errors.choose1To19People;
+    }
+    if (msg.includes('you can only add people who follow you back')) {
+      return strings.chat.errors.onlyMutualFollowsCanBeAdded;
+    }
+    if (msg.includes('you cannot add this account') || msg.includes("can't add this account")) {
+      return strings.chat.errors.cannotAddAccount;
+    }
+    if (msg.includes('daily group limit reached')) {
+      return strings.chat.errors.dailyGroupLimitReached;
+    }
+    if (msg.includes('groups can have up to 20 members')) {
+      return strings.chat.errors.groupsMax20Members;
+    }
+    if (msg.includes('only group admins can do that')) {
+      return strings.chat.errors.onlyAdminsAllowed;
+    }
+    if (msg.includes('use leave to exit the group')) {
+      return strings.chat.errors.useLeaveToExitGroup;
+    }
+    if (msg.includes('that person is not in the group')) {
+      return strings.chat.errors.personNotInGroup;
+    }
+    if (msg.includes('a group needs at least one admin')) {
+      return strings.chat.errors.groupNeedsAtLeastOneAdmin;
+    }
+    if (msg.includes('this is not a group')) {
+      return strings.chat.errors.notAGroup;
     }
     if (
       msg.includes('network request failed') ||
@@ -446,6 +482,178 @@ export async function deleteMyMessage(messageId: string): Promise<void> {
       p_message_id: messageId,
     });
     if (error) throw error;
+  } catch (err) {
+    throw new Error(mapChatErrorMessage(err));
+  }
+}
+
+/**
+ * Checks whether the current user is an admin of the specified group conversation.
+ */
+export async function isGroupAdmin(conversationId: string): Promise<boolean> {
+  try {
+    const { data, error } = await supabase.rpc('is_group_admin', {
+      p_conversation_id: conversationId,
+    });
+    if (error) throw error;
+    return Boolean(data);
+  } catch (err) {
+    throw new Error(mapChatErrorMessage(err));
+  }
+}
+
+/**
+ * Creates a new group conversation with 1 to 19 members.
+ * Returns the created conversation ID.
+ */
+export async function createGroup(
+  title: string,
+  userIds: string[]
+): Promise<string> {
+  try {
+    const { data, error } = await supabase.rpc('create_group', {
+      p_title: title.trim(),
+      p_user_ids: userIds,
+    });
+    if (error) throw error;
+    if (!data) throw new Error(strings.chat.errors.generic);
+    return data as string;
+  } catch (err) {
+    throw new Error(mapChatErrorMessage(err));
+  }
+}
+
+/**
+ * Adds members to an existing group conversation.
+ * Returns the number of members added.
+ */
+export async function addGroupMembers(
+  conversationId: string,
+  userIds: string[]
+): Promise<number> {
+  try {
+    const { data, error } = await supabase.rpc('add_group_members', {
+      p_conversation_id: conversationId,
+      p_user_ids: userIds,
+    });
+    if (error) throw error;
+    return (data as number) ?? 0;
+  } catch (err) {
+    throw new Error(mapChatErrorMessage(err));
+  }
+}
+
+/**
+ * Removes an active member from the group.
+ */
+export async function removeGroupMember(
+  conversationId: string,
+  userId: string
+): Promise<void> {
+  try {
+    const { error } = await supabase.rpc('remove_group_member', {
+      p_conversation_id: conversationId,
+      p_user_id: userId,
+    });
+    if (error) throw error;
+  } catch (err) {
+    throw new Error(mapChatErrorMessage(err));
+  }
+}
+
+/**
+ * Sets or removes admin role for a group member.
+ */
+export async function setGroupAdmin(
+  conversationId: string,
+  userId: string,
+  admin: boolean
+): Promise<void> {
+  try {
+    const { error } = await supabase.rpc('set_group_admin', {
+      p_conversation_id: conversationId,
+      p_user_id: userId,
+      p_admin: admin,
+    });
+    if (error) throw error;
+  } catch (err) {
+    throw new Error(mapChatErrorMessage(err));
+  }
+}
+
+/**
+ * Renames a group conversation.
+ */
+export async function renameGroup(
+  conversationId: string,
+  title: string
+): Promise<void> {
+  try {
+    const { error } = await supabase.rpc('rename_group', {
+      p_conversation_id: conversationId,
+      p_title: title.trim(),
+    });
+    if (error) throw error;
+  } catch (err) {
+    throw new Error(mapChatErrorMessage(err));
+  }
+}
+
+/**
+ * Returns all active members of a group conversation.
+ */
+export async function getGroupMembers(
+  conversationId: string
+): Promise<GroupMemberItem[]> {
+  try {
+    const { data, error } = await supabase.rpc('get_group_members', {
+      p_conversation_id: conversationId,
+    });
+    if (error) throw error;
+    return (data as GroupMemberItem[]) ?? [];
+  } catch (err) {
+    throw new Error(mapChatErrorMessage(err));
+  }
+}
+
+/**
+ * Discovers candidates for adding to a group (mutual follows not blocked).
+ */
+export async function getGroupCandidates(
+  conversationId?: string | null,
+  query?: string | null,
+  pageOffset = 0,
+  pageSize = 30
+): Promise<GroupCandidateItem[]> {
+  try {
+    const { data, error } = await supabase.rpc('get_group_candidates', {
+      p_conversation_id: conversationId ?? null,
+      p_query: query?.trim() ? query.trim() : null,
+      p_page_size: pageSize,
+      p_page_offset: pageOffset,
+    });
+    if (error) throw error;
+    return (data as GroupCandidateItem[]) ?? [];
+  } catch (err) {
+    throw new Error(mapChatErrorMessage(err));
+  }
+}
+
+/**
+ * Fetches basic conversation details (kind, title).
+ */
+export async function getConversationDetails(
+  conversationId: string
+): Promise<ConversationRow | null> {
+  try {
+    const { data, error } = await supabase
+      .from('conversations')
+      .select('id, kind, title, direct_key, created_by, created_at, last_message_at, last_message_preview')
+      .eq('id', conversationId)
+      .maybeSingle();
+
+    if (error) throw error;
+    return (data as ConversationRow) ?? null;
   } catch (err) {
     throw new Error(mapChatErrorMessage(err));
   }

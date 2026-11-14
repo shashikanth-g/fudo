@@ -1,6 +1,7 @@
 import React, { memo, useCallback } from 'react';
 import { Alert, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { Avatar } from '@/components/avatar';
 import { strings } from '@/config';
 import { useTheme } from '@/theme';
 import { OptimisticChatMessageItem } from '../types';
@@ -13,6 +14,9 @@ interface MessageBubbleProps {
   showTime?: boolean;
   onRetry?: (message: OptimisticChatMessageItem) => void;
   onUnsend?: (messageId: string) => void;
+  isGroup?: boolean;
+  showSenderHeader?: boolean;
+  onPressSender?: (senderId: string) => void;
 }
 
 export const MessageBubble = memo(function MessageBubble({
@@ -20,6 +24,9 @@ export const MessageBubble = memo(function MessageBubble({
   showTime = true,
   onRetry,
   onUnsend,
+  isGroup = false,
+  showSenderHeader = false,
+  onPressSender,
 }: MessageBubbleProps) {
   const { colors, typography, spacing, radius } = useTheme();
 
@@ -28,6 +35,10 @@ export const MessageBubble = memo(function MessageBubble({
   const isSending = message.sendingStatus === 'sending';
 
   const timeLabel = formatMessageTime(message.created_at);
+
+  const senderDisplayName =
+    message.sender_display_name ||
+    (message.sender_username ? `@${message.sender_username}` : strings.chat.defaultGroupTitle);
 
   const handleRetryPress = () => {
     if (isFailed && onRetry) {
@@ -80,6 +91,38 @@ export const MessageBubble = memo(function MessageBubble({
         },
       ]}
     >
+      {/* Sender Header for Group Incoming Messages */}
+      {isGroup && !isMine && showSenderHeader && (
+        <TouchableOpacity
+          activeOpacity={onPressSender ? 0.7 : 1}
+          disabled={!onPressSender}
+          onPress={() => onPressSender && onPressSender(message.sender_id)}
+          style={styles.senderHeaderRow}
+          accessibilityRole="button"
+          accessibilityLabel={senderDisplayName}
+        >
+          <Avatar
+            url={message.sender_avatar_url}
+            name={senderDisplayName}
+            size={20}
+          />
+          <Text
+            numberOfLines={1}
+            style={[
+              styles.senderNameText,
+              {
+                color: colors.textMuted,
+                fontFamily: typography.fontFamily.semiBold,
+                fontSize: typography.sizes.xs,
+                marginLeft: spacing.xs,
+              },
+            ]}
+          >
+            {senderDisplayName}
+          </Text>
+        </TouchableOpacity>
+      )}
+
       <TouchableOpacity
         activeOpacity={canUnsend ? 0.9 : 1}
         onLongPress={canUnsend ? handleLongPress : undefined}
@@ -242,6 +285,15 @@ export const MessageBubble = memo(function MessageBubble({
 const styles = StyleSheet.create({
   outerContainer: {
     width: '100%',
+  },
+  senderHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 4,
+    paddingLeft: 2,
+  },
+  senderNameText: {
+    maxWidth: 220,
   },
   bubble: {},
   bodyText: {},

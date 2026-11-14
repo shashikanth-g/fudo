@@ -14,6 +14,7 @@ import { strings } from '@/config';
 import { formatTimeAgo } from '@/features/engagement/utils/format-time-ago';
 import { useTheme } from '@/theme';
 import { ConversationListItem } from '../types';
+import { GroupAvatar } from './group-avatar';
 
 interface ConversationItemProps {
   item: ConversationListItem;
@@ -43,7 +44,7 @@ export const ConversationItem = memo(function ConversationItem({
 
   const title = isDirect
     ? item.other_display_name || (item.other_username ? `@${item.other_username}` : 'User')
-    : item.title || 'Group Chat';
+    : item.title || strings.chat.tabTitle;
 
   const preview = item.last_message_preview || strings.chat.emptyChatsTitle;
   const timeLabel = item.last_message_at ? formatTimeAgo(item.last_message_at) : '';
@@ -59,16 +60,16 @@ export const ConversationItem = memo(function ConversationItem({
         style: 'cancel',
       },
       {
-        text: strings.chat.leaveChat,
+        text: isDirect ? strings.chat.leaveChat : strings.chat.leaveGroup,
         style: 'destructive',
         onPress: () => {
           Alert.alert(
-            strings.chat.leaveChatTitle,
-            strings.chat.leaveChatMessage,
+            isDirect ? strings.chat.leaveChatTitle : strings.chat.leaveGroupTitle,
+            isDirect ? strings.chat.leaveChatMessage : strings.chat.leaveGroupMessage,
             [
               { text: strings.common.cancel, style: 'cancel' },
               {
-                text: strings.chat.leaveChatConfirm,
+                text: isDirect ? strings.chat.leaveChatConfirm : strings.chat.leaveGroupConfirm,
                 style: 'destructive',
                 onPress: () => onLeave(item.conversation_id),
               },
@@ -78,7 +79,7 @@ export const ConversationItem = memo(function ConversationItem({
       },
     ];
 
-    if (item.other_user_id && item.other_username && onBlock) {
+    if (isDirect && item.other_user_id && item.other_username && onBlock) {
       options.push({
         text: strings.chat.blockUser.replace('{username}', item.other_username),
         style: 'destructive',
@@ -101,7 +102,7 @@ export const ConversationItem = memo(function ConversationItem({
     }
 
     Alert.alert(title, undefined, options);
-  }, [item, title, onLeave, onBlock]);
+  }, [item, isDirect, title, onLeave, onBlock]);
 
   return (
     <TouchableOpacity
@@ -123,7 +124,9 @@ export const ConversationItem = memo(function ConversationItem({
     >
       {/* Avatar with optional verified badge */}
       <View style={styles.avatarContainer}>
-        {item.other_avatar_url ? (
+        {!isDirect ? (
+          <GroupAvatar size={48} />
+        ) : item.other_avatar_url ? (
           <Image
             source={{ uri: item.other_avatar_url }}
             style={[
@@ -147,14 +150,14 @@ export const ConversationItem = memo(function ConversationItem({
             ]}
           >
             <Ionicons
-              name={isDirect ? 'person' : 'people'}
+              name="person"
               size={24}
               color={colors.primary}
             />
           </View>
         )}
 
-        {Boolean(item.other_is_verified) && (
+        {isDirect && Boolean(item.other_is_verified) && (
           <View style={styles.verifiedBadge}>
             <Ionicons name="checkmark-circle" size={14} color={colors.primary} />
           </View>
