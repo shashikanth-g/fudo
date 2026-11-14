@@ -38,6 +38,7 @@ Execute the SQL files in `supabase/migrations/` in the following numerical order
 | **24** | [`024_notifications.sql`](./migrations/024_notifications.sql)                 | In-app notifications: `notifications` table (types `yum`, `comment`, `follow`, `review`, `review_reply`), creation & cleanup triggers, RLS, and RPCs (`get_notifications`, `get_unread_notification_count`, `mark_notifications_read`, `delete_my_notification`). |
 | **25** | [`025_chat.sql`](./migrations/025_chat.sql)                                         | Realtime chat & direct messaging: `conversations`, `conversation_members`, `messages`, and `user_blocks` tables, strict RLS & Realtime publication, message request workflow, 3-message limit for unanswered requests, user blocking, and discovery RPCs (`start_direct_conversation`, `send_message`, `respond_to_request`, `get_conversations`, `get_messages`, `get_unread_chat_count`, `get_request_count`). |
 | **26** | [`026_chat_sharing.sql`](./migrations/026_chat_sharing.sql)                         | Chat sharing & message deletion: `get_share_targets()` candidate discovery (profiles followed and active direct chats, search filtering, recent sorting), `share_to_users()` batch-sharing RPC (1 to 5 recipients limit with isolated per-recipient exception handling), and `delete_my_message()` message deletion RPC (marks status as 'removed' and recomputes conversation activity and preview). |
+| **27** | [`027_group_chats.sql`](./migrations/027_group_chats.sql)                           | Group chats: group conversation creation (1-19 members, 20 max, mutual follows & block checks, 5/day rate limit), admin controls (`is_group_admin`, `add_group_members`, `remove_group_member`, `set_group_admin`, `rename_group`), `leave_conversation` with auto-admin succession, candidate discovery (`get_group_candidates`), member listing (`get_group_members`), and updated `get_conversations` supporting groups. |
 
 
 ---
@@ -1139,6 +1140,43 @@ select * from public.share_to_users(
 
 -- 3. Delete/unsend own message (marks status as 'removed' and recomputes conversation preview)
 select public.delete_my_message('33333333-3333-3333-3333-333333333333'::uuid);
+```
+
+### 15. Test Group Chats (`027_group_chats.sql`)
+
+```sql
+-- 1. Create a group with mutual follows (title 1-60 chars, 1-19 friends, max 5 groups created per day)
+select public.create_group(
+  p_title := 'Biryani Explorers',
+  p_user_ids := array['00000000-0000-0000-0000-000000000002'::uuid]
+);
+
+-- 2. Check if caller is admin
+select public.is_group_admin('44444444-4444-4444-4444-444444444444'::uuid);
+
+-- 3. Get candidates to add (must follow each other, not blocked, not already in group)
+select * from public.get_group_candidates('44444444-4444-4444-4444-444444444444'::uuid, 'priya', 30, 0);
+
+-- 4. Add members (only admin, mutual follows, max 20 active members)
+select public.add_group_members(
+  p_conversation_id := '44444444-4444-4444-4444-444444444444'::uuid,
+  p_user_ids := array['00000000-0000-0000-0000-000000000003'::uuid]
+);
+
+-- 5. List group members (admins first)
+select * from public.get_group_members('44444444-4444-4444-4444-444444444444'::uuid);
+
+-- 6. Promote or demote admin (cannot demote last admin)
+select public.set_group_admin('44444444-4444-4444-4444-444444444444'::uuid, '00000000-0000-0000-0000-000000000002'::uuid, true);
+
+-- 7. Rename group (1-60 characters)
+select public.rename_group('44444444-4444-4444-4444-444444444444'::uuid, 'Bangalore Biryani Club');
+
+-- 8. Remove member (admin only)
+select public.remove_group_member('44444444-4444-4444-4444-444444444444'::uuid, '00000000-0000-0000-0000-000000000003'::uuid);
+
+-- 9. Leave group (auto-promotes earliest joined active member if no admins remain)
+select public.leave_conversation('44444444-4444-4444-4444-444444444444'::uuid);
 ```
 
 ---

@@ -1114,6 +1114,70 @@ export interface DeleteMyMessageParams {
   p_message_id: string;
 }
 
+/**
+ * 027_group_chats.sql Types
+ */
+
+export interface IsGroupAdminParams {
+  p_conversation_id: string;
+}
+
+export interface CreateGroupParams {
+  p_title: string;
+  p_user_ids: string[];
+}
+
+export interface AddGroupMembersParams {
+  p_conversation_id: string;
+  p_user_ids: string[];
+}
+
+export interface RemoveGroupMemberParams {
+  p_conversation_id: string;
+  p_user_id: string;
+}
+
+export interface SetGroupAdminParams {
+  p_conversation_id: string;
+  p_user_id: string;
+  p_admin: boolean;
+}
+
+export interface RenameGroupParams {
+  p_conversation_id: string;
+  p_title: string;
+}
+
+export interface GetGroupMembersParams {
+  p_conversation_id: string;
+}
+
+export interface GroupMemberItem {
+  user_id: string;
+  username: string;
+  display_name: string | null;
+  avatar_url: string | null;
+  is_verified: boolean;
+  role: ConversationMemberRole;
+  is_me: boolean;
+}
+
+export interface GetGroupCandidatesParams {
+  p_conversation_id?: string | null;
+  p_query?: string | null;
+  p_page_size?: number;
+  p_page_offset?: number;
+}
+
+export interface GroupCandidateItem {
+  user_id: string;
+  username: string;
+  display_name: string | null;
+  avatar_url: string | null;
+  is_verified: boolean;
+}
+
+
 
 
 
