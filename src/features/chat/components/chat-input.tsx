@@ -18,6 +18,7 @@ interface ChatInputProps {
   disabled?: boolean;
   disabledMessage?: string;
   placeholder?: string;
+  onPressVote?: () => void;
 }
 
 export const ChatInput = memo(function ChatInput({
@@ -26,6 +27,7 @@ export const ChatInput = memo(function ChatInput({
   disabled = false,
   disabledMessage,
   placeholder = strings.chat.inputPlaceholder,
+  onPressVote,
 }: ChatInputProps) {
   const { colors, typography, spacing, radius } = useTheme();
   const [text, setText] = useState('');
@@ -104,6 +106,29 @@ export const ChatInput = memo(function ChatInput({
       )}
 
       <View style={styles.inputRow}>
+        {onPressVote && (
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={onPressVote}
+            disabled={disabled || isSending}
+            accessibilityRole="button"
+            accessibilityLabel={strings.chat.startVoteButton}
+            style={[
+              styles.actionButton,
+              {
+                borderRadius: radius.full,
+                marginRight: spacing.xs,
+              },
+            ]}
+          >
+            <Ionicons
+              name="podium-outline"
+              size={22}
+              color={disabled ? colors.textMuted : colors.primary}
+            />
+          </TouchableOpacity>
+        )}
+
         <TextInput
           value={text}
           onChangeText={setText}
@@ -170,6 +195,12 @@ const styles = StyleSheet.create({
   inputRow: {
     flexDirection: 'row',
     alignItems: 'flex-end',
+  },
+  actionButton: {
+    width: 38,
+    height: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   input: {
     flex: 1,

@@ -30,6 +30,13 @@ export interface ColorPalette {
   chatBubbleOtherText: string;
   chatBadge: string;
   chatBadgeText: string;
+  pollBarBg: string;
+  pollBarFill: string;
+  pollBarFillSelected: string;
+  pollWinnerBg: string;
+  pollWinnerBorder: string;
+  pollWinnerBadge: string;
+  pollWinnerBadgeText: string;
 }
 
 export const pizzaPalette = {
@@ -73,6 +80,13 @@ export const lightColors: ColorPalette = {
   chatBubbleOtherText: '#1F1B16',
   chatBadge: '#D64545',
   chatBadgeText: '#FFFFFF',
+  pollBarBg: '#EDE7E1',
+  pollBarFill: '#E2D8CE',
+  pollBarFillSelected: '#FCE7DB',
+  pollWinnerBg: '#FEF9EC',
+  pollWinnerBorder: '#F6D878',
+  pollWinnerBadge: '#E59800',
+  pollWinnerBadgeText: '#FFFFFF',
 };
 
 export const darkColors: ColorPalette = {
@@ -107,6 +121,13 @@ export const darkColors: ColorPalette = {
   chatBubbleOtherText: '#FAF7F2',
   chatBadge: '#E25858',
   chatBadgeText: '#FFFFFF',
+  pollBarBg: '#26221E',
+  pollBarFill: '#36302A',
+  pollBarFillSelected: '#422817',
+  pollWinnerBg: '#2B2314',
+  pollWinnerBorder: '#6E551B',
+  pollWinnerBadge: '#E59800',
+  pollWinnerBadgeText: '#FFFFFF',
 };
 
 export const spacing = {

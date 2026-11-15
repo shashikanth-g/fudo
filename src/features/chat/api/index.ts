@@ -94,7 +94,47 @@ export function mapChatErrorMessage(err: unknown): string {
     if (msg.includes('group photos must be uploaded through fudo')) {
       return strings.chat.errors.groupPhotosMustBeUploadedThroughFudo;
     }
-    if (msg.includes('cannot send messages to this conversation') || msg.includes('you left this group')) {
+    if (msg.includes('choose 2 to 5 places')) {
+      return strings.chat.errors.choose2To5Places;
+    }
+    if (msg.includes('one of those places is not available')) {
+      return strings.chat.errors.placeNotAvailableAnyMore;
+    }
+    if (msg.includes('choose a time between 15 minutes and 24 hours')) {
+      return strings.chat.errors.chooseTime15mTo24h;
+    }
+    if (msg.includes('too many votes started today')) {
+      return strings.chat.errors.tooManyVotesToday;
+    }
+    if (msg.includes('this group already has 3 open votes')) {
+      return strings.chat.errors.groupHas3OpenVotes;
+    }
+    if (msg.includes('votes are for group chats')) {
+      return strings.chat.errors.votesForGroupChats;
+    }
+    if (msg.includes('this vote has ended')) {
+      return strings.chat.errors.voteEnded;
+    }
+    if (msg.includes('that option does not exist')) {
+      return strings.chat.errors.optionDoesNotExist;
+    }
+    if (msg.includes('that vote does not exist')) {
+      return strings.chat.errors.voteDoesNotExist;
+    }
+    if (msg.includes('only the creator or a group admin can end a vote')) {
+      return strings.chat.errors.onlyCreatorOrAdminCanEndVote;
+    }
+    if (msg.includes('this vote has already ended')) {
+      return strings.chat.errors.voteAlreadyEnded;
+    }
+    if (msg.includes('title is too long')) {
+      return strings.chat.errors.titleTooLong;
+    }
+    if (
+      msg.includes('cannot send messages to this conversation') ||
+      msg.includes('you are not part of this conversation') ||
+      msg.includes('you left this group')
+    ) {
       return strings.chat.errors.noLongerInGroup;
     }
     if (
@@ -751,3 +791,6 @@ export async function shareToDestinations({
     throw new Error(mapChatErrorMessage(err));
   }
 }
+
+export * from './polls';
+

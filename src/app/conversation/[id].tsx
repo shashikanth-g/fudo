@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -22,7 +22,9 @@ import {
   MessageBubble,
   MessageListSkeleton,
   OptimisticChatMessageItem,
+  PollCard,
   RequestBanner,
+  StartVoteSheet,
   SystemMessageRow,
   markRead,
   setActiveConversationId,
@@ -53,15 +55,20 @@ export default function ConversationScreen() {
   const conversationId = params.id;
 
   const [blockedNotice, setBlockedNotice] = useState<string | null>(null);
+  const [isScreenFocused, setIsScreenFocused] = useState(true);
+  const [isVoteSheetOpen, setIsVoteSheetOpen] = useState(false);
+  const flatListRef = useRef<FlatList<OptimisticChatMessageItem>>(null);
 
   // Active conversation tracker for realtime & polling
   useFocusEffect(
     useCallback(() => {
+      setIsScreenFocused(true);
       setActiveConversationId(conversationId);
       if (conversationId) {
         void markRead(conversationId);
       }
       return () => {
+        setIsScreenFocused(false);
         setActiveConversationId(null);
       };
     }, [conversationId])
@@ -404,6 +411,7 @@ export default function ConversationScreen() {
         isGroup &&
         (!nextItem ||
           nextItem.kind === 'system' ||
+          nextItem.kind === 'poll' ||
           nextItem.sender_id !== item.sender_id ||
           Math.abs(
             new Date(item.created_at).getTime() -
@@ -442,6 +450,42 @@ export default function ConversationScreen() {
               </View>
             )}
             <SystemMessageRow message={item} />
+          </View>
+        );
+      }
+
+      if (item.kind === 'poll') {
+        return (
+          <View key={`msg-row-${item.message_id}`}>
+            {Boolean(separatorText) && (
+              <View key={sepKey} style={styles.dateSeparatorRow}>
+                <View
+                  style={[
+                    styles.dateSeparatorBadge,
+                    {
+                      backgroundColor: colors.surfaceSubtle,
+                      borderRadius: radius.full,
+                      paddingHorizontal: spacing.sm + 2,
+                      paddingVertical: 2,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.dateSeparatorText,
+                      {
+                        color: colors.textMuted,
+                        fontFamily: typography.fontFamily.medium,
+                        fontSize: typography.sizes.xs,
+                      },
+                    ]}
+                  >
+                    {separatorText}
+                  </Text>
+                </View>
+              </View>
+            )}
+            <PollCard message={item} isScreenFocused={isScreenFocused} />
           </View>
         );
       }
@@ -491,6 +535,7 @@ export default function ConversationScreen() {
     [
       messages,
       isGroup,
+      isScreenFocused,
       colors,
       typography,
       spacing,
@@ -500,6 +545,11 @@ export default function ConversationScreen() {
       handleUnsend,
     ]
   );
+
+  const handleVoteCreated = useCallback(() => {
+    setIsVoteSheetOpen(false);
+    flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
+  }, []);
 
   const keyExtractor = useCallback(
     (item: OptimisticChatMessageItem) => String(item.message_id),
@@ -880,6 +930,7 @@ export default function ConversationScreen() {
         <MessageListSkeleton />
       ) : (
         <FlatList
+          ref={flatListRef}
           inverted
           data={messages}
           renderItem={renderItem}
@@ -934,6 +985,16 @@ export default function ConversationScreen() {
           isSending={sendMutation.isPending}
           disabled={Boolean(blockedNotice)}
           disabledMessage={blockedNotice ?? undefined}
+          onPressVote={isGroup ? () => setIsVoteSheetOpen(true) : undefined}
+        />
+      )}
+
+      {isGroup && (
+        <StartVoteSheet
+          visible={isVoteSheetOpen}
+          conversationId={conversationId}
+          onClose={() => setIsVoteSheetOpen(false)}
+          onSuccess={handleVoteCreated}
         />
       )}
     </KeyboardAvoidingView>

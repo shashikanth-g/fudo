@@ -18,4 +18,5 @@ export * from './use-group-candidates';
 export * from './use-group-mutations';
 export * from './use-share-destinations';
 export * from './use-share-to-destinations';
+export * from './use-poll';
 
