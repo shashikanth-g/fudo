@@ -24,16 +24,28 @@ import { useTheme } from '@/theme';
 import { mapShareRecipientError } from '../api';
 import {
   SendInChatTarget,
-  useShareTargets,
-  useShareToUsers,
+  useShareDestinations,
+  useShareToDestinations,
 } from '../hooks';
-import { ShareTargetItem } from '../types';
+import { ShareDestinationItem, ShareDestinationResult } from '../types';
 import { ShareTargetRow } from './share-target-row';
 
 export interface SendInChatSheetProps {
   visible: boolean;
   target: SendInChatTarget | null;
   onClose: () => void;
+}
+
+function getDestinationKey(item: ShareDestinationItem): string {
+  return item.dest_kind === 'person'
+    ? `person:${item.user_id}`
+    : `group:${item.conversation_id}`;
+}
+
+function getResultKey(res: ShareDestinationResult): string {
+  return res.dest_user_id
+    ? `person:${res.dest_user_id}`
+    : `group:${res.dest_conversation_id}`;
 }
 
 export const SendInChatSheet = memo(function SendInChatSheet({
@@ -47,14 +59,14 @@ export const SendInChatSheet = memo(function SendInChatSheet({
 
   const [searchQuery, setSearchQuery] = useState('');
   const [optionalBody, setOptionalBody] = useState('');
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
-  const [sentIds, setSentIds] = useState<Record<string, boolean>>({});
+  const [selectedMap, setSelectedMap] = useState<Record<string, ShareDestinationItem>>({});
+  const [sentKeys, setSentKeys] = useState<Record<string, boolean>>({});
   const [errorMap, setErrorMap] = useState<Record<string, string>>({});
 
   const slideAnim = useRef(new Animated.Value(500)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
 
-  // Infinite query for share targets
+  // Infinite query for share destinations (both people and groups)
   const {
     data,
     isLoading,
@@ -63,17 +75,17 @@ export const SendInChatSheet = memo(function SendInChatSheet({
     hasNextPage,
     fetchNextPage,
     isFetchingNextPage,
-  } = useShareTargets(searchQuery);
+  } = useShareDestinations(searchQuery);
 
-  const shareMutation = useShareToUsers();
+  const shareMutation = useShareToDestinations();
 
   // Reset state when opened with a new target
   useEffect(() => {
     if (visible) {
       setSearchQuery('');
       setOptionalBody('');
-      setSelectedIds([]);
-      setSentIds({});
+      setSelectedMap({});
+      setSentKeys({});
       setErrorMap({});
 
       Animated.parallel([
@@ -104,30 +116,50 @@ export const SendInChatSheet = memo(function SendInChatSheet({
     }
   }, [visible, fadeAnim, slideAnim]);
 
-  const targets: ShareTargetItem[] = useMemo(() => {
+  const destinations: ShareDestinationItem[] = useMemo(() => {
     const raw = data?.pages.flatMap(page => page) ?? [];
-    return dedupeById(raw, item => item.user_id, 'SendInChatSheet');
+    return dedupeById(raw, getDestinationKey, 'SendInChatSheet');
   }, [data]);
 
-  const handleToggleSelect = useCallback((userId: string) => {
-    setSelectedIds(prev => {
-      if (prev.includes(userId)) {
-        return prev.filter(id => id !== userId);
+  const selectedCount = Object.keys(selectedMap).length;
+
+  const handleToggleSelect = useCallback((item: ShareDestinationItem) => {
+    const key = getDestinationKey(item);
+    setSelectedMap(prev => {
+      if (prev[key]) {
+        const next = { ...prev };
+        delete next[key];
+        return next;
       }
-      if (prev.length >= 5) {
-        Alert.alert(strings.common.error, strings.chat.maxRecipientsNotice);
+      if (Object.keys(prev).length >= 5) {
+        Alert.alert(strings.common.error, strings.chat.maxChatsNotice);
         return prev;
       }
-      return [...prev, userId];
+      return {
+        ...prev,
+        [key]: item,
+      };
     });
   }, []);
 
   const handleSend = useCallback(async () => {
-    if (!target || selectedIds.length === 0 || shareMutation.isPending) return;
+    const selectedList = Object.values(selectedMap);
+    if (!target || selectedList.length === 0 || shareMutation.isPending) return;
+
+    const userIds: string[] = [];
+    const conversationIds: string[] = [];
+    for (const item of selectedList) {
+      if (item.dest_kind === 'person' && item.user_id) {
+        userIds.push(item.user_id);
+      } else if (item.dest_kind === 'group' && item.conversation_id) {
+        conversationIds.push(item.conversation_id);
+      }
+    }
 
     try {
       const results = await shareMutation.mutateAsync({
-        userIds: selectedIds,
+        userIds,
+        conversationIds,
         kind: target.kind,
         postId: target.postId,
         placeId: target.placeId,
@@ -141,11 +173,11 @@ export const SendInChatSheet = memo(function SendInChatSheet({
         // All succeeded!
         onClose();
 
-        if (successfulResults.length === 1 && successfulResults[0]?.conversation_id) {
+        if (selectedList.length === 1 && successfulResults.length === 1 && successfulResults[0]?.conversation_id) {
           const convId = successfulResults[0].conversation_id;
           Alert.alert(
             strings.common.ok,
-            strings.chat.sentToPerson,
+            strings.chat.sentBadge,
             [
               { text: strings.common.close, style: 'cancel' },
               {
@@ -164,26 +196,37 @@ export const SendInChatSheet = memo(function SendInChatSheet({
         }
       } else {
         // Some or all failed - keep sheet open
-        const newSentMap = { ...sentIds };
+        const newSentMap = { ...sentKeys };
         for (const s of successfulResults) {
-          newSentMap[s.target_user_id] = true;
+          newSentMap[getResultKey(s)] = true;
         }
-        setSentIds(newSentMap);
+        setSentKeys(newSentMap);
 
         const newErrors: Record<string, string> = {};
-        const remainingSelected: string[] = [];
+        const remainingMap: Record<string, ShareDestinationItem> = {};
         for (const f of failedResults) {
-          newErrors[f.target_user_id] = mapShareRecipientError(f.error);
-          remainingSelected.push(f.target_user_id);
+          const k = getResultKey(f);
+          newErrors[k] = mapShareRecipientError(f.error);
+          if (selectedMap[k]) {
+            remainingMap[k] = selectedMap[k];
+          }
         }
         setErrorMap(newErrors);
-        setSelectedIds(remainingSelected);
+        setSelectedMap(remainingMap);
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : strings.chat.errors.generic;
       Alert.alert(strings.common.error, msg);
     }
-  }, [target, selectedIds, optionalBody, shareMutation, sentIds, onClose, router]);
+  }, [
+    target,
+    selectedMap,
+    optionalBody,
+    shareMutation,
+    sentKeys,
+    onClose,
+    router,
+  ]);
 
   const handleEndReached = useCallback(() => {
     if (hasNextPage && !isFetchingNextPage) {
@@ -191,13 +234,17 @@ export const SendInChatSheet = memo(function SendInChatSheet({
     }
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
-  const keyExtractor = useCallback((item: ShareTargetItem) => item.user_id, []);
+  const keyExtractor = useCallback(
+    (item: ShareDestinationItem) => getDestinationKey(item),
+    []
+  );
 
   const renderItem = useCallback(
-    ({ item }: { item: ShareTargetItem }) => {
-      const isSelected = selectedIds.includes(item.user_id);
-      const isSent = Boolean(sentIds[item.user_id]);
-      const err = errorMap[item.user_id];
+    ({ item }: { item: ShareDestinationItem }) => {
+      const key = getDestinationKey(item);
+      const isSelected = Boolean(selectedMap[key]);
+      const isSent = Boolean(sentKeys[key]);
+      const err = errorMap[key];
 
       return (
         <ShareTargetRow
@@ -210,13 +257,13 @@ export const SendInChatSheet = memo(function SendInChatSheet({
         />
       );
     },
-    [selectedIds, sentIds, errorMap, handleToggleSelect, shareMutation.isPending]
+    [selectedMap, sentKeys, errorMap, handleToggleSelect, shareMutation.isPending]
   );
 
   const renderFooter = useCallback(() => {
     if (!isFetchingNextPage) return null;
     return (
-      <View key="share-targets-loader" style={[styles.loaderRow, { paddingVertical: spacing.md }]}>
+      <View key="share-destinations-loader" style={[styles.loaderRow, { paddingVertical: spacing.md }]}>
         <ActivityIndicator size="small" color={colors.primary} />
       </View>
     );
@@ -299,8 +346,8 @@ export const SendInChatSheet = memo(function SendInChatSheet({
   }, [isLoading, isError, colors, typography, spacing, radius, refetch]);
 
   const sendButtonText =
-    selectedIds.length > 0
-      ? strings.chat.sendToCount.replace('{count}', String(selectedIds.length))
+    selectedCount > 0
+      ? strings.chat.sendToCount.replace('{count}', String(selectedCount))
       : strings.chat.send;
 
   return (
@@ -423,10 +470,10 @@ export const SendInChatSheet = memo(function SendInChatSheet({
             </View>
           </View>
 
-          {/* People List */}
+          {/* People & Groups List */}
           <View style={styles.listContainer}>
             <FlatList
-              data={targets}
+              data={destinations}
               renderItem={renderItem}
               keyExtractor={keyExtractor}
               onEndReached={handleEndReached}
@@ -570,15 +617,15 @@ export const SendInChatSheet = memo(function SendInChatSheet({
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={() => void handleSend()}
-              disabled={selectedIds.length === 0 || shareMutation.isPending}
+              disabled={selectedCount === 0 || shareMutation.isPending}
               accessibilityRole="button"
               accessibilityLabel={sendButtonText}
-              accessibilityState={{ disabled: selectedIds.length === 0 || shareMutation.isPending }}
+              accessibilityState={{ disabled: selectedCount === 0 || shareMutation.isPending }}
               style={[
                 styles.sendButton,
                 {
                   backgroundColor:
-                    selectedIds.length === 0 || shareMutation.isPending
+                    selectedCount === 0 || shareMutation.isPending
                       ? colors.surfaceSubtle
                       : colors.primary,
                   borderRadius: radius.full,
@@ -594,7 +641,7 @@ export const SendInChatSheet = memo(function SendInChatSheet({
                     styles.sendButtonText,
                     {
                       color:
-                        selectedIds.length === 0
+                        selectedCount === 0
                           ? colors.textMuted
                           : '#FFFFFF',
                       fontFamily: typography.fontFamily.semiBold,
@@ -624,6 +671,7 @@ const styles = StyleSheet.create({
   sheetContent: {
     maxHeight: '85%',
     borderTopWidth: StyleSheet.hairlineWidth,
+    overflow: 'hidden',
   },
   header: {
     flexDirection: 'row',
@@ -643,8 +691,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   listContainer: {
-    minHeight: 220,
-    maxHeight: 320,
+    height: 320,
   },
   listContent: {
     flexGrow: 1,
@@ -658,9 +705,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   emptyText: {},
-  retryBtn: {
-    borderWidth: 1,
-  },
+  retryBtn: {},
   retryText: {},
   bottomSection: {},
   previewLine: {
@@ -670,16 +715,15 @@ const styles = StyleSheet.create({
   previewThumb: {
     width: 32,
     height: 32,
-    marginRight: 8,
   },
   previewIconBox: {
     width: 32,
     height: 32,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 8,
   },
   previewTextWrapper: {
+    marginLeft: 8,
     flex: 1,
   },
   previewTitle: {},
@@ -692,12 +736,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   charCounter: {
-    marginLeft: 6,
+    marginLeft: 8,
   },
   sendButton: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 4,
   },
   sendButtonText: {},
 });

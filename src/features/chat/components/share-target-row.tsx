@@ -4,14 +4,15 @@ import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
 import { strings } from '@/config';
 import { useTheme } from '@/theme';
-import { ShareTargetItem } from '../types';
+import { ShareDestinationItem } from '../types';
+import { GroupAvatar } from './group-avatar';
 
 interface ShareTargetRowProps {
-  item: ShareTargetItem;
+  item: ShareDestinationItem;
   isSelected: boolean;
   isSent?: boolean;
   errorMessage?: string | null;
-  onToggleSelect: (userId: string) => void;
+  onToggleSelect: (item: ShareDestinationItem) => void;
   disabled?: boolean;
 }
 
@@ -25,12 +26,23 @@ export const ShareTargetRow = memo(function ShareTargetRow({
 }: ShareTargetRowProps) {
   const { colors, typography, spacing, radius } = useTheme();
 
-  const displayName = item.display_name || item.username;
-  const username = item.username;
+  const isGroup = item.dest_kind === 'group';
+  const displayName = isGroup
+    ? item.title || strings.chat.defaultGroupTitle
+    : item.display_name || item.username || 'User';
+
+  const memberCountText = isGroup
+    ? item.member_count === 1
+      ? strings.chat.groupMembersCountOne
+      : strings.chat.groupMembersCount.replace(
+          '{count}',
+          String(item.member_count ?? 0)
+        )
+    : null;
 
   const handlePress = () => {
     if (disabled || isSent) return;
-    onToggleSelect(item.user_id);
+    onToggleSelect(item);
   };
 
   return (
@@ -54,7 +66,9 @@ export const ShareTargetRow = memo(function ShareTargetRow({
     >
       {/* Avatar */}
       <View style={[styles.avatarContainer, { marginRight: spacing.md }]}>
-        {item.avatar_url ? (
+        {isGroup ? (
+          <GroupAvatar url={item.avatar_url} size={44} />
+        ) : item.avatar_url ? (
           <Image
             source={{ uri: item.avatar_url }}
             style={[
@@ -99,7 +113,7 @@ export const ShareTargetRow = memo(function ShareTargetRow({
             {displayName}
           </Text>
 
-          {item.is_verified && (
+          {!isGroup && item.is_verified && (
             <Ionicons
               name="checkmark-circle"
               size={14}
@@ -163,19 +177,43 @@ export const ShareTargetRow = memo(function ShareTargetRow({
           )}
         </View>
 
-        <Text
-          numberOfLines={1}
-          style={[
-            styles.usernameText,
-            {
-              color: colors.textMuted,
-              fontFamily: typography.fontFamily.regular,
-              fontSize: typography.sizes.sm,
-            },
-          ]}
-        >
-          @{username}
-        </Text>
+        {isGroup ? (
+          <View style={styles.groupSubtitleRow}>
+            <Ionicons
+              name="people"
+              size={13}
+              color={colors.textMuted}
+              style={{ marginRight: 4 }}
+            />
+            <Text
+              numberOfLines={1}
+              style={[
+                styles.usernameText,
+                {
+                  color: colors.textMuted,
+                  fontFamily: typography.fontFamily.regular,
+                  fontSize: typography.sizes.sm,
+                },
+              ]}
+            >
+              {memberCountText}
+            </Text>
+          </View>
+        ) : (
+          <Text
+            numberOfLines={1}
+            style={[
+              styles.usernameText,
+              {
+                color: colors.textMuted,
+                fontFamily: typography.fontFamily.regular,
+                fontSize: typography.sizes.sm,
+              },
+            ]}
+          >
+            @{item.username}
+          </Text>
+        )}
 
         {Boolean(errorMessage) && (
           <Text
@@ -248,6 +286,11 @@ const styles = StyleSheet.create({
     paddingVertical: 1,
   },
   sentText: {},
+  groupSubtitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 1,
+  },
   usernameText: {
     marginTop: 1,
   },
@@ -261,4 +304,3 @@ const styles = StyleSheet.create({
     marginLeft: 12,
   },
 });
-

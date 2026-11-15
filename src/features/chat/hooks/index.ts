@@ -16,4 +16,6 @@ export * from './use-send-in-chat';
 export * from './use-group-members';
 export * from './use-group-candidates';
 export * from './use-group-mutations';
+export * from './use-share-destinations';
+export * from './use-share-to-destinations';
 

@@ -31,7 +31,14 @@ import {
   useRemoveMember,
   useRenameGroup,
   useSetAdmin,
+  useSetGroupPhoto,
 } from '@/features/chat';
+import {
+  deleteGroupPhoto,
+  pickSingleImage,
+  takePhoto,
+  uploadGroupPhoto,
+} from '@/lib/media';
 import { useOnlineStatus } from '@/features/map/hooks';
 import { useTheme } from '@/theme';
 
@@ -51,6 +58,7 @@ export default function GroupInfoScreen() {
   const [isAddPickerOpen, setIsAddPickerOpen] = useState(false);
   const [addSearchQuery, setAddSearchQuery] = useState('');
   const [selectedToAdd, setSelectedToAdd] = useState<GroupCandidateItem[]>([]);
+  const [isUpdatingPhoto, setIsUpdatingPhoto] = useState(false);
 
   // Queries
   const {
@@ -86,6 +94,7 @@ export default function GroupInfoScreen() {
   const addMembersMutation = useAddMembers(conversationId);
   const removeMemberMutation = useRemoveMember(conversationId);
   const setAdminMutation = useSetAdmin(conversationId);
+  const setPhotoMutation = useSetGroupPhoto(conversationId);
 
   // Permissions & Role
   const myMemberRow = useMemo(
@@ -241,6 +250,123 @@ export default function GroupInfoScreen() {
     }
   }, [selectedToAdd, addMembersMutation]);
 
+  const handleApplyPhoto = useCallback(
+    async (uri: string) => {
+      if (!currentUserId) return;
+      setIsUpdatingPhoto(true);
+      const oldUrl = conversation?.avatar_url;
+      try {
+        const publicUrl = await uploadGroupPhoto(uri, currentUserId);
+        await setPhotoMutation.mutateAsync(publicUrl);
+        if (oldUrl) {
+          void deleteGroupPhoto(oldUrl);
+        }
+      } catch (err: unknown) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : strings.chat.errors.photoUploadFailed;
+        Alert.alert(strings.common.error, msg);
+      } finally {
+        setIsUpdatingPhoto(false);
+      }
+    },
+    [currentUserId, conversation?.avatar_url, setPhotoMutation]
+  );
+
+  const handlePickLibrary = useCallback(async () => {
+    try {
+      const uri = await pickSingleImage();
+      if (!uri) return;
+      await handleApplyPhoto(uri);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : strings.chat.errors.photoUploadFailed;
+      Alert.alert(strings.common.error, msg);
+    }
+  }, [handleApplyPhoto]);
+
+  const handleTakePhoto = useCallback(async () => {
+    try {
+      const uri = await takePhoto();
+      if (!uri) return;
+      await handleApplyPhoto(uri);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : strings.chat.errors.photoUploadFailed;
+      Alert.alert(strings.common.error, msg);
+    }
+  }, [handleApplyPhoto]);
+
+  const handleRemovePhoto = useCallback(async () => {
+    const oldUrl = conversation?.avatar_url;
+    if (!oldUrl) return;
+    setIsUpdatingPhoto(true);
+    try {
+      await setPhotoMutation.mutateAsync(null);
+      void deleteGroupPhoto(oldUrl);
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : strings.chat.errors.generic;
+      Alert.alert(strings.common.error, msg);
+    } finally {
+      setIsUpdatingPhoto(false);
+    }
+  }, [conversation?.avatar_url, setPhotoMutation]);
+
+  const handlePhotoOptions = useCallback(() => {
+    if (!isCallerAdmin) {
+      Alert.alert(strings.common.error, strings.chat.errors.onlyAdminsChangePhoto);
+      return;
+    }
+
+    const options: {
+      text: string;
+      style?: 'cancel' | 'destructive' | 'default';
+      onPress?: () => void;
+    }[] = [
+      {
+        text: strings.chat.chooseFromLibrary,
+        onPress: () => {
+          void handlePickLibrary();
+        },
+      },
+      {
+        text: strings.chat.takePhoto,
+        onPress: () => {
+          void handleTakePhoto();
+        },
+      },
+    ];
+
+    if (conversation?.avatar_url) {
+      options.push({
+        text: strings.chat.removePhoto,
+        style: 'destructive',
+        onPress: () => {
+          void handleRemovePhoto();
+        },
+      });
+    }
+
+    options.push({
+      text: strings.common.cancel,
+      style: 'cancel',
+    });
+
+    Alert.alert(strings.chat.editGroupPhoto, undefined, options);
+  }, [
+    isCallerAdmin,
+    conversation?.avatar_url,
+    handlePickLibrary,
+    handleTakePhoto,
+    handleRemovePhoto,
+  ]);
+
   // Loading state
   const isInitialLoading = (isConvLoading || isMembersLoading) && !conversation;
 
@@ -365,7 +491,72 @@ export default function GroupInfoScreen() {
     <View style={styles.listHeaderContainer}>
       {/* Group Icon & Title Info */}
       <View style={styles.groupInfoBlock}>
-        <GroupAvatar size={80} />
+        <View style={styles.avatarContainer}>
+          <TouchableOpacity
+            activeOpacity={isCallerAdmin ? 0.8 : 1}
+            onPress={isCallerAdmin ? handlePhotoOptions : undefined}
+            disabled={!isCallerAdmin || isUpdatingPhoto}
+            accessibilityRole={isCallerAdmin ? 'button' : undefined}
+            accessibilityLabel={
+              isCallerAdmin
+                ? `${groupTitle}, ${strings.chat.editGroupPhoto}`
+                : groupTitle
+            }
+          >
+            <GroupAvatar url={conversation?.avatar_url} size={88} />
+            {isUpdatingPhoto && (
+              <View
+                style={[
+                  styles.avatarOverlay,
+                  {
+                    borderRadius: radius.full,
+                    backgroundColor: 'rgba(0, 0, 0, 0.45)',
+                  },
+                ]}
+              >
+                <ActivityIndicator size="small" color="#FFFFFF" />
+              </View>
+            )}
+            {isCallerAdmin && (
+              <View
+                style={[
+                  styles.avatarEditBadge,
+                  {
+                    backgroundColor: colors.primary,
+                    borderColor: colors.surface,
+                    borderRadius: radius.full,
+                  },
+                ]}
+              >
+                <Ionicons name="camera" size={14} color="#FFFFFF" />
+              </View>
+            )}
+          </TouchableOpacity>
+        </View>
+
+        {isCallerAdmin && (
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={handlePhotoOptions}
+            disabled={isUpdatingPhoto}
+            accessibilityRole="button"
+            accessibilityLabel={strings.chat.editGroupPhoto}
+            style={{ marginTop: spacing.xs }}
+          >
+            <Text
+              style={[
+                styles.editPhotoLabel,
+                {
+                  color: colors.primary,
+                  fontFamily: typography.fontFamily.semiBold,
+                  fontSize: typography.sizes.sm,
+                },
+              ]}
+            >
+              {strings.chat.editGroupPhoto}
+            </Text>
+          </TouchableOpacity>
+        )}
 
         <View style={styles.titleRow}>
           <Text
@@ -819,6 +1010,27 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 24,
   },
+  avatarContainer: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarOverlay: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarEditBadge: {
+    position: 'absolute',
+    right: 0,
+    bottom: 0,
+    width: 28,
+    height: 28,
+    borderWidth: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  editPhotoLabel: {},
   titleRow: {
     flexDirection: 'row',
     alignItems: 'center',

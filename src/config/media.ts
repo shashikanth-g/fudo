@@ -41,6 +41,20 @@ export const AVATAR_MEDIA_CONFIG = {
 export type AvatarMediaConfig = typeof AVATAR_MEDIA_CONFIG;
 
 /**
+ * Configuration and constraints for group chat avatar photo handling.
+ * Limits: 1 photo, longest side 512 px, JPEG quality 0.8, 2 MB max after processing.
+ */
+export const GROUP_MEDIA_CONFIG = {
+  maxPhotos: 1,
+  maxDimensionPx: 512,
+  jpegQuality: 0.8,
+  maxFileSizeBytes: 2 * 1024 * 1024, // 2 MB
+  bucketName: 'group-media',
+} as const;
+
+export type GroupMediaConfig = typeof GROUP_MEDIA_CONFIG;
+
+/**
  * Configuration and constraints for post media handling.
  * Limits: max 5 photos or 1 video (up to 30s and 25 MB),
  * photo max 1600 px at quality 0.7, thumbnail max 720 px at quality 0.7,

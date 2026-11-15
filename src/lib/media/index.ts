@@ -5,6 +5,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { createVideoPlayer } from 'expo-video';
 import {
   AVATAR_MEDIA_CONFIG,
+  GROUP_MEDIA_CONFIG,
   PLACE_MEDIA_CONFIG,
   POST_MEDIA_CONFIG,
   REVIEW_MEDIA_CONFIG,
@@ -380,6 +381,72 @@ export async function deleteAvatarImage(url: string | null | undefined): Promise
     if (path) {
       await supabase.storage
         .from(AVATAR_MEDIA_CONFIG.bucketName)
+        .remove([path]);
+    }
+  } catch {
+    // Best-effort: ignore deletion errors
+  }
+}
+
+/**
+ * Uploads a group photo to Supabase storage in the group-media bucket:
+ * 1. Resizes to at most 512 px on longest side, JPEG quality 0.8.
+ * 2. Rejects files over 2 MB after processing.
+ * 3. Uploads to `${userId}/${randomName}.jpg`.
+ * 4. Returns the public URL.
+ */
+export async function uploadGroupPhoto(
+  uri: string,
+  userId: string
+): Promise<string> {
+  const processed = await processImage(uri, {
+    maxDimensionPx: GROUP_MEDIA_CONFIG.maxDimensionPx,
+    jpegQuality: GROUP_MEDIA_CONFIG.jpegQuality,
+  });
+
+  const response = await fetch(processed.uri);
+  if (!response.ok) {
+    throw new Error(strings.reviews.errors.uploadFailed);
+  }
+
+  const arrayBuffer = await response.arrayBuffer();
+
+  if (arrayBuffer.byteLength > GROUP_MEDIA_CONFIG.maxFileSizeBytes) {
+    throw new Error(strings.chat.errors.fileTooLarge);
+  }
+
+  const randomName = generateRandomFileName();
+  const filePath = `${userId}/${randomName}.jpg`;
+
+  const { error: uploadError } = await supabase.storage
+    .from(GROUP_MEDIA_CONFIG.bucketName)
+    .upload(filePath, arrayBuffer, {
+      contentType: 'image/jpeg',
+      upsert: false,
+    });
+
+  if (uploadError) {
+    throw new Error(uploadError.message || strings.reviews.errors.uploadFailed);
+  }
+
+  const { data: publicUrlData } = supabase.storage
+    .from(GROUP_MEDIA_CONFIG.bucketName)
+    .getPublicUrl(filePath);
+
+  return publicUrlData.publicUrl;
+}
+
+/**
+ * Removes a group photo from Supabase storage (best-effort; failures ignored).
+ */
+export async function deleteGroupPhoto(url: string | null | undefined): Promise<void> {
+  if (!url) return;
+
+  try {
+    const path = deriveStoragePathFromUrl(url, GROUP_MEDIA_CONFIG.bucketName);
+    if (path) {
+      await supabase.storage
+        .from(GROUP_MEDIA_CONFIG.bucketName)
         .remove([path]);
     }
   } catch {

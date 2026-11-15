@@ -55,6 +55,12 @@ export function useChatRealtime(userId: string | null | undefined): void {
         void queryClient.invalidateQueries({
           queryKey: ['chat', 'group-members', userId, openConvId],
         });
+        void queryClient.invalidateQueries({
+          queryKey: ['chat', 'conversation-info', userId, openConvId],
+        });
+        void queryClient.invalidateQueries({
+          queryKey: ['chat', 'conversation-details', userId, openConvId],
+        });
       }
     };
 
@@ -122,6 +128,20 @@ export function useChatRealtime(userId: string | null | undefined): void {
             conversation_id?: string;
           };
           handleRefreshAll(memberRecord?.conversation_id ?? null);
+        }
+      )
+      .on(
+        'postgres_changes',
+        {
+          event: 'UPDATE',
+          schema: 'public',
+          table: 'conversations',
+        },
+        payload => {
+          const convRecord = (payload.new || payload.old) as {
+            id?: string;
+          };
+          handleRefreshAll(convRecord?.id ?? null);
         }
       )
       .subscribe(status => {

@@ -23,6 +23,7 @@ import {
   MessageListSkeleton,
   OptimisticChatMessageItem,
   RequestBanner,
+  SystemMessageRow,
   markRead,
   setActiveConversationId,
   useBlockUser,
@@ -402,11 +403,48 @@ export default function ConversationScreen() {
         !isMine &&
         isGroup &&
         (!nextItem ||
+          nextItem.kind === 'system' ||
           nextItem.sender_id !== item.sender_id ||
           Math.abs(
             new Date(item.created_at).getTime() -
               new Date(nextItem.created_at).getTime()
           ) > 5 * 60 * 1000);
+
+      if (item.kind === 'system') {
+        return (
+          <View key={`msg-row-${item.message_id}`}>
+            {Boolean(separatorText) && (
+              <View key={sepKey} style={styles.dateSeparatorRow}>
+                <View
+                  style={[
+                    styles.dateSeparatorBadge,
+                    {
+                      backgroundColor: colors.surfaceSubtle,
+                      borderRadius: radius.full,
+                      paddingHorizontal: spacing.sm + 2,
+                      paddingVertical: 2,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.dateSeparatorText,
+                      {
+                        color: colors.textMuted,
+                        fontFamily: typography.fontFamily.medium,
+                        fontSize: typography.sizes.xs,
+                      },
+                    ]}
+                  >
+                    {separatorText}
+                  </Text>
+                </View>
+              </View>
+            )}
+            <SystemMessageRow message={item} />
+          </View>
+        );
+      }
 
       return (
         <View key={`msg-row-${item.message_id}`}>
@@ -643,7 +681,7 @@ export default function ConversationScreen() {
             accessibilityLabel={`${groupTitle}, ${strings.chat.groupInfo}`}
             style={styles.headerProfileTarget}
           >
-            <GroupAvatar size={36} style={{ marginRight: 8 }} />
+            <GroupAvatar url={conversation?.avatar_url} size={36} style={{ marginRight: 8 }} />
             <View style={styles.headerTextGroup}>
               <Text
                 numberOfLines={1}

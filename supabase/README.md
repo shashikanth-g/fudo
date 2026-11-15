@@ -39,6 +39,44 @@ Execute the SQL files in `supabase/migrations/` in the following numerical order
 | **25** | [`025_chat.sql`](./migrations/025_chat.sql)                                         | Realtime chat & direct messaging: `conversations`, `conversation_members`, `messages`, and `user_blocks` tables, strict RLS & Realtime publication, message request workflow, 3-message limit for unanswered requests, user blocking, and discovery RPCs (`start_direct_conversation`, `send_message`, `respond_to_request`, `get_conversations`, `get_messages`, `get_unread_chat_count`, `get_request_count`). |
 | **26** | [`026_chat_sharing.sql`](./migrations/026_chat_sharing.sql)                         | Chat sharing & message deletion: `get_share_targets()` candidate discovery (profiles followed and active direct chats, search filtering, recent sorting), `share_to_users()` batch-sharing RPC (1 to 5 recipients limit with isolated per-recipient exception handling), and `delete_my_message()` message deletion RPC (marks status as 'removed' and recomputes conversation activity and preview). |
 | **27** | [`027_group_chats.sql`](./migrations/027_group_chats.sql)                           | Group chats: group conversation creation (1-19 members, 20 max, mutual follows & block checks, 5/day rate limit), admin controls (`is_group_admin`, `add_group_members`, `remove_group_member`, `set_group_admin`, `rename_group`), `leave_conversation` with auto-admin succession, candidate discovery (`get_group_candidates`), member listing (`get_group_members`), and updated `get_conversations` supporting groups. |
+| **28** | [`028_group_polish.sql`](./migrations/028_group_polish.sql)                         | Group polish: system messages (`created`, `joined`, `left`, `removed`, `renamed`, `admin_added`, `photo_changed`), group photo upload & management (`group-media` bucket, `set_group_photo`), always-listed active groups in inbox, destination-based sharing into groups (`get_share_destinations`, `share_to_destinations`), and unread count / rate limit refinements (system messages ignored by unread counts and rate limits, preview untouched). |
+
+
+---
+
+## 💬 Group Polish & System Messages (Migration 028)
+
+Migration `028_group_polish.sql` refines group chat interactions, auditability, and sharing capabilities:
+
+### 1. System Messages & Events
+- **System Events**:
+  - `created`: Recorded when a group is created (actor = group creator).
+  - `joined`: Recorded for each member added to the group (actor = admin, target = added member).
+  - `left`: Recorded before a member leaves the group (actor = departing member).
+  - `removed`: Recorded when an admin removes a member (actor = admin, target = removed member).
+  - `renamed`: Recorded when an admin renames the group (actor = admin, body = new group name).
+  - `admin_added`: Recorded when a member is promoted to admin (actor = existing admin or auto-succession, target = promoted member).
+  - `photo_changed`: Recorded when the group avatar photo is updated or cleared (actor = admin).
+- **Behavior & Rules**:
+  - Inserted exclusively via private helper `public.add_system_message()`, which is executable only by security definer functions.
+  - **No Preview Change**: System messages never touch or update `conversations.last_message_at` or `conversations.last_message_preview`.
+  - **No Unread Count**: System messages are excluded from unread message counting in `get_conversations()` and `get_unread_chat_count()`.
+  - **No Rate Limit Impact**: System messages do not count towards the 20 messages/minute client rate limit or the 3-message request limit.
+  - **Undeletable by Clients**: `delete_my_message()` strictly rejects system messages (raises `'Message not found'`).
+  - **Rich Output**: `get_messages()` returns system message metadata via `system_event`, `target_user_id`, `target_display_name`, and `target_username`.
+
+### 2. Group Photos & Storage
+- `conversations.avatar_url` column holds group display image URLs.
+- Dedicated `group-media` Supabase Storage bucket (public, 2 MB max file size, JPEG/PNG/WebP) with authenticated user folder policies (`group_media_insert_own`, `group_media_delete_own`).
+- `set_group_photo(p_conversation_id, p_avatar_url)` RPC allows group admins to update or clear the group avatar with path verification (`/storage/v1/object/public/group-media/<user_id>/...`).
+
+### 3. Always-Listed Active Groups
+- Active groups are permanently retained in the user's inbox list returned by `get_conversations()`. The 1-hour empty conversation hiding rule applies exclusively to direct chats.
+- `get_conversations()` includes `group_avatar_url` in its output.
+
+### 4. Destination-Based Sharing
+- `get_share_destinations(p_query, p_page_size, p_page_offset)` returns both followed individuals and active group chats, sorted with recent chats first, then latest message time, and title/name.
+- `share_to_destinations(p_user_ids, p_conversation_ids, p_kind, p_post_id, p_place_id, p_body)` enables sharing posts and places across 1 to 5 total destinations (direct users and groups) in a single atomic transaction with per-recipient error isolation.
 
 
 ---

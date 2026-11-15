@@ -125,7 +125,7 @@ export const ConversationItem = memo(function ConversationItem({
       {/* Avatar with optional verified badge */}
       <View style={styles.avatarContainer}>
         {!isDirect ? (
-          <GroupAvatar size={48} />
+          <GroupAvatar url={item.group_avatar_url} size={48} />
         ) : item.other_avatar_url ? (
           <Image
             source={{ uri: item.other_avatar_url }}

@@ -7,21 +7,52 @@ import {
   removeGroupMember,
   renameGroup,
   setGroupAdmin,
+  setGroupPhoto,
 } from '../api';
 import { ConversationRow } from '../types';
 
-export function useConversationDetails(conversationId: string | null | undefined) {
+export function useConversationInfo(conversationId: string | null | undefined) {
   const { user } = useSession();
   const userId = user?.id;
 
   return useQuery<ConversationRow | null, Error>({
-    queryKey: ['chat', 'conversation-details', userId, conversationId],
+    queryKey: ['chat', 'conversation-info', userId, conversationId],
     queryFn: async () => {
       if (!conversationId) return null;
       return getConversationDetails(conversationId);
     },
     enabled: Boolean(userId && conversationId),
     staleTime: 1000 * 30,
+  });
+}
+
+export const useConversationDetails = useConversationInfo;
+
+export function useSetGroupPhoto(conversationId: string | null | undefined) {
+  const queryClient = useQueryClient();
+  const { user } = useSession();
+  const userId = user?.id;
+
+  return useMutation({
+    mutationFn: async (avatarUrl: string | null) => {
+      if (!conversationId) throw new Error('Missing conversation ID');
+      return setGroupPhoto(conversationId, avatarUrl);
+    },
+    onSuccess: () => {
+      if (!userId || !conversationId) return;
+      void queryClient.invalidateQueries({
+        queryKey: ['chat', 'conversation-info', userId, conversationId],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['chat', 'conversation-details', userId, conversationId],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['chat', 'conversations', userId],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['chat', 'messages', userId, conversationId],
+      });
+    },
   });
 }
 

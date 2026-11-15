@@ -910,6 +910,7 @@ export interface ConversationRow {
   created_at: string;
   last_message_at: string | null;
   last_message_preview: string | null;
+  avatar_url: string | null;
 }
 
 export type ConversationMemberRole = 'member' | 'admin';
@@ -925,7 +926,16 @@ export interface ConversationMemberRow {
   last_read_at: string | null;
 }
 
-export type MessageKind = 'text' | 'post' | 'place';
+export type SystemEvent =
+  | 'created'
+  | 'joined'
+  | 'left'
+  | 'removed'
+  | 'renamed'
+  | 'admin_added'
+  | 'photo_changed';
+
+export type MessageKind = 'text' | 'post' | 'place' | 'system';
 export type MessageStatus = 'active' | 'removed';
 
 export interface MessageRow {
@@ -938,6 +948,8 @@ export interface MessageRow {
   place_id: string | null;
   status: MessageStatus;
   created_at: string;
+  system_event: SystemEvent | null;
+  target_id: string | null;
 }
 
 export interface UserBlockRow {
@@ -1044,6 +1056,7 @@ export interface ConversationListItem {
   unread_count: number;
   is_request: boolean;
   requested_by_me: boolean;
+  group_avatar_url: string | null;
 }
 
 export interface GetMessagesParams {
@@ -1074,6 +1087,10 @@ export interface ChatMessageItem {
   place_rating_avg: number | null;
   place_rating_count: number | null;
   place_price_tier: PriceTier | number | null;
+  system_event?: SystemEvent | null;
+  target_user_id?: string | null;
+  target_display_name?: string | null;
+  target_username?: string | null;
 }
 
 export interface GetShareTargetsParams {
@@ -1176,6 +1193,63 @@ export interface GroupCandidateItem {
   avatar_url: string | null;
   is_verified: boolean;
 }
+
+/**
+ * 028_group_polish.sql Types
+ */
+
+export interface SetGroupPhotoParams {
+  p_conversation_id: string;
+  p_avatar_url: string | null;
+}
+
+export interface AddSystemMessageParams {
+  p_conversation_id: string;
+  p_actor_id: string;
+  p_event: SystemEvent;
+  p_target_id?: string | null;
+  p_body?: string | null;
+}
+
+export type ShareDestinationKind = 'person' | 'group';
+
+export interface GetShareDestinationsParams {
+  p_query?: string | null;
+  p_page_size?: number;
+  p_page_offset?: number;
+}
+
+export interface ShareDestinationItem {
+  dest_kind: ShareDestinationKind;
+  user_id: string | null;
+  conversation_id: string | null;
+  title: string | null;
+  username: string | null;
+  display_name: string | null;
+  avatar_url: string | null;
+  is_verified: boolean;
+  member_count: number | null;
+  last_message_at: string | null;
+  is_recent: boolean;
+}
+
+export interface ShareToDestinationsParams {
+  p_user_ids: string[];
+  p_conversation_ids: string[];
+  p_kind: ShareKind | string;
+  p_post_id?: string | null;
+  p_place_id?: string | null;
+  p_body?: string | null;
+}
+
+export interface ShareDestinationResult {
+  dest_user_id: string | null;
+  dest_conversation_id: string | null;
+  ok: boolean;
+  error: string | null;
+  conversation_id: string | null;
+}
+
 
 
 

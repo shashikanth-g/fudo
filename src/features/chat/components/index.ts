@@ -12,4 +12,5 @@ export * from './group-avatar';
 export * from './candidate-row';
 export * from './group-member-row';
 export * from './rename-sheet';
+export * from './system-message-row';
 

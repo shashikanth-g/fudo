@@ -10,6 +10,8 @@ import {
   GroupCandidateItem,
   GroupMemberItem,
   MemberProfileSummary,
+  ShareDestinationItem,
+  ShareDestinationResult,
   ShareRecipientResult,
   ShareTargetItem,
 } from '../types';
@@ -89,6 +91,12 @@ export function mapChatErrorMessage(err: unknown): string {
     if (msg.includes('this is not a group')) {
       return strings.chat.errors.notAGroup;
     }
+    if (msg.includes('group photos must be uploaded through fudo')) {
+      return strings.chat.errors.groupPhotosMustBeUploadedThroughFudo;
+    }
+    if (msg.includes('cannot send messages to this conversation') || msg.includes('you left this group')) {
+      return strings.chat.errors.noLongerInGroup;
+    }
     if (
       msg.includes('network request failed') ||
       msg.includes('failed to fetch') ||
@@ -142,6 +150,14 @@ export function mapShareRecipientError(rawError: string | null | undefined): str
   }
   if (msg.includes('message not found')) {
     return strings.chat.errors.messageNotFound;
+  }
+  if (
+    msg.includes('you left this group') ||
+    msg.includes('no longer in this group') ||
+    msg.includes('cannot send messages to this conversation') ||
+    msg.includes("can't send messages to this conversation")
+  ) {
+    return strings.chat.errors.noLongerInGroup;
   }
   if (
     msg.includes('network request failed') ||
@@ -640,7 +656,7 @@ export async function getGroupCandidates(
 }
 
 /**
- * Fetches basic conversation details (kind, title).
+ * Fetches basic conversation details (kind, title, avatar_url).
  */
 export async function getConversationDetails(
   conversationId: string
@@ -648,12 +664,89 @@ export async function getConversationDetails(
   try {
     const { data, error } = await supabase
       .from('conversations')
-      .select('id, kind, title, direct_key, created_by, created_at, last_message_at, last_message_preview')
+      .select('id, kind, title, direct_key, created_by, created_at, last_message_at, last_message_preview, avatar_url')
       .eq('id', conversationId)
       .maybeSingle();
 
     if (error) throw error;
     return (data as ConversationRow) ?? null;
+  } catch (err) {
+    throw new Error(mapChatErrorMessage(err));
+  }
+}
+
+export const getConversationInfo = getConversationDetails;
+
+/**
+ * Sets or removes the group photo.
+ */
+export async function setGroupPhoto(
+  conversationId: string,
+  avatarUrl: string | null
+): Promise<void> {
+  try {
+    const { error } = await supabase.rpc('set_group_photo', {
+      p_conversation_id: conversationId,
+      p_avatar_url: avatarUrl,
+    });
+    if (error) throw error;
+  } catch (err) {
+    throw new Error(mapChatErrorMessage(err));
+  }
+}
+
+/**
+ * Discovers share destinations (users and active groups).
+ */
+export async function getShareDestinations(
+  query?: string | null,
+  pageOffset = 0,
+  pageSize = 30
+): Promise<ShareDestinationItem[]> {
+  try {
+    const { data, error } = await supabase.rpc('get_share_destinations', {
+      p_query: query?.trim() ? query.trim() : null,
+      p_page_size: pageSize,
+      p_page_offset: pageOffset,
+    });
+    if (error) throw error;
+    return (data as ShareDestinationItem[]) ?? [];
+  } catch (err) {
+    throw new Error(mapChatErrorMessage(err));
+  }
+}
+
+export interface ShareToDestinationsPayload {
+  userIds: string[];
+  conversationIds: string[];
+  kind: 'post' | 'place';
+  postId?: string | null;
+  placeId?: string | null;
+  body?: string | null;
+}
+
+/**
+ * Shares a post or place across 1 to 5 total destinations (users and groups).
+ */
+export async function shareToDestinations({
+  userIds,
+  conversationIds,
+  kind,
+  postId,
+  placeId,
+  body,
+}: ShareToDestinationsPayload): Promise<ShareDestinationResult[]> {
+  try {
+    const { data, error } = await supabase.rpc('share_to_destinations', {
+      p_user_ids: userIds,
+      p_conversation_ids: conversationIds,
+      p_kind: kind,
+      p_post_id: postId ?? null,
+      p_place_id: placeId ?? null,
+      p_body: body?.trim() ? body.trim() : null,
+    });
+    if (error) throw error;
+    return (data as ShareDestinationResult[]) ?? [];
   } catch (err) {
     throw new Error(mapChatErrorMessage(err));
   }

@@ -56,6 +56,10 @@ export function useSendMessage(conversationId: string) {
         place_rating_avg: null,
         place_rating_count: null,
         place_price_tier: null,
+        system_event: null,
+        target_user_id: null,
+        target_display_name: null,
+        target_username: null,
         sendingStatus: 'sending',
         tempId,
       };
