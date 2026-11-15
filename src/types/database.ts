@@ -935,7 +935,7 @@ export type SystemEvent =
   | 'admin_added'
   | 'photo_changed';
 
-export type MessageKind = 'text' | 'post' | 'place' | 'system';
+export type MessageKind = 'text' | 'post' | 'place' | 'system' | 'poll';
 export type MessageStatus = 'active' | 'removed';
 
 export interface MessageRow {
@@ -950,6 +950,7 @@ export interface MessageRow {
   created_at: string;
   system_event: SystemEvent | null;
   target_id: string | null;
+  poll_id?: string | null;
 }
 
 export interface UserBlockRow {
@@ -1091,6 +1092,7 @@ export interface ChatMessageItem {
   target_user_id?: string | null;
   target_display_name?: string | null;
   target_username?: string | null;
+  poll_id?: string | null;
 }
 
 export interface GetShareTargetsParams {
@@ -1249,6 +1251,122 @@ export interface ShareDestinationResult {
   error: string | null;
   conversation_id: string | null;
 }
+
+/**
+ * 029_group_polls.sql Types
+ */
+
+export type PollStatus = 'open' | 'closed';
+
+export interface PollRow {
+  id: string;
+  conversation_id: string;
+  created_by: string | null;
+  title: string;
+  status: PollStatus;
+  closes_at: string;
+  closed_at: string | null;
+  created_at: string;
+}
+
+export interface PollOptionRow {
+  id: string;
+  poll_id: string;
+  place_id: string | null;
+  place_name: string;
+  position: number;
+}
+
+export interface PollVoteRow {
+  poll_id: string;
+  user_id: string;
+  option_id: string;
+  created_at: string;
+}
+
+export interface PollsTable {
+  Row: PollRow;
+  Insert: never;
+  Update: never;
+}
+
+export interface PollOptionsTable {
+  Row: PollOptionRow;
+  Insert: never;
+  Update: never;
+}
+
+export interface PollVotesTable {
+  Row: PollVoteRow;
+  Insert: never;
+  Update: never;
+}
+
+export interface PollIsOpenParams {
+  p_poll_id: string;
+}
+
+export interface CreatePollParams {
+  p_conversation_id: string;
+  p_title?: string | null;
+  p_place_ids: string[];
+  p_duration_minutes?: number;
+}
+
+export interface VotePollParams {
+  p_poll_id: string;
+  p_option_id?: string | null;
+}
+
+export interface ClosePollParams {
+  p_poll_id: string;
+}
+
+export interface GetPollParams {
+  p_poll_id: string;
+}
+
+export interface GetPollItem {
+  poll_id: string;
+  conversation_id: string;
+  title: string;
+  status: PollStatus;
+  closes_at: string;
+  created_by: string | null;
+  creator_display_name: string | null;
+  creator_username: string | null;
+  total_votes: number;
+  my_option_id: string | null;
+  can_close: boolean;
+  option_id: string;
+  option_position: number;
+  place_id: string | null;
+  place_name: string;
+  place_type: PlaceType | string | null;
+  place_cover_url: string | null;
+  place_rating_avg: number | null;
+  place_rating_count: number | null;
+  place_price_tier: PriceTier | number | null;
+  place_lat: number | null;
+  place_lng: number | null;
+  votes: number;
+  is_winner: boolean;
+}
+
+export interface GetPollVotersParams {
+  p_poll_id: string;
+  p_option_id: string;
+  p_page_size?: number;
+}
+
+export interface PollVoterItem {
+  user_id: string;
+  username: string | null;
+  display_name: string | null;
+  avatar_url: string | null;
+  voted_at: string;
+}
+
 
 
 

@@ -35,6 +35,17 @@ import {
   ShareToUsersParams,
   SystemEvent,
   UserBlockRow,
+  ClosePollParams,
+  CreatePollParams,
+  GetPollItem,
+  GetPollParams,
+  GetPollVotersParams,
+  PollIsOpenParams,
+  PollOptionRow,
+  PollRow,
+  PollStatus,
+  PollVoteRow,
+  PollVoterItem,
 } from '@/types/database';
 
 export type {
@@ -74,6 +85,17 @@ export type {
   ShareToUsersParams,
   SystemEvent,
   UserBlockRow,
+  ClosePollParams,
+  CreatePollParams,
+  GetPollItem,
+  GetPollParams,
+  GetPollVotersParams,
+  PollIsOpenParams,
+  PollOptionRow,
+  PollRow,
+  PollStatus,
+  PollVoteRow,
+  PollVoterItem,
 };
 
 /**

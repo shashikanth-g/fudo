@@ -40,6 +40,7 @@ Execute the SQL files in `supabase/migrations/` in the following numerical order
 | **26** | [`026_chat_sharing.sql`](./migrations/026_chat_sharing.sql)                         | Chat sharing & message deletion: `get_share_targets()` candidate discovery (profiles followed and active direct chats, search filtering, recent sorting), `share_to_users()` batch-sharing RPC (1 to 5 recipients limit with isolated per-recipient exception handling), and `delete_my_message()` message deletion RPC (marks status as 'removed' and recomputes conversation activity and preview). |
 | **27** | [`027_group_chats.sql`](./migrations/027_group_chats.sql)                           | Group chats: group conversation creation (1-19 members, 20 max, mutual follows & block checks, 5/day rate limit), admin controls (`is_group_admin`, `add_group_members`, `remove_group_member`, `set_group_admin`, `rename_group`), `leave_conversation` with auto-admin succession, candidate discovery (`get_group_candidates`), member listing (`get_group_members`), and updated `get_conversations` supporting groups. |
 | **28** | [`028_group_polish.sql`](./migrations/028_group_polish.sql)                         | Group polish: system messages (`created`, `joined`, `left`, `removed`, `renamed`, `admin_added`, `photo_changed`), group photo upload & management (`group-media` bucket, `set_group_photo`), always-listed active groups in inbox, destination-based sharing into groups (`get_share_destinations`, `share_to_destinations`), and unread count / rate limit refinements (system messages ignored by unread counts and rate limits, preview untouched). |
+| **29** | [`029_group_polls.sql`](./migrations/029_group_polls.sql)                         | Group polls (votes): `polls`, `poll_options`, and `poll_votes` tables with strict RLS isolation (no direct client access), `messages` kind 'poll' with `poll_id`, helper `poll_is_open`, and RPCs (`create_poll`, `vote_poll`, `close_poll`, `get_poll`, `get_poll_voters`). Enforces 2-5 places, 15m-24h duration, max 3 open polls per group, max 5 polls per day per person, clock-based and manual closing, ties as joint winners, and group-only restriction. |
 
 
 ---
@@ -1216,6 +1217,75 @@ select public.remove_group_member('44444444-4444-4444-4444-444444444444'::uuid, 
 -- 9. Leave group (auto-promotes earliest joined active member if no admins remain)
 select public.leave_conversation('44444444-4444-4444-4444-444444444444'::uuid);
 ```
+
+### 16. Test Group Polls (`029_group_polls.sql`)
+
+```sql
+-- 1. Create a poll in a group chat (2-5 places, 15m to 24h duration, default 360m)
+select public.create_poll(
+  p_conversation_id := '44444444-4444-4444-4444-444444444444'::uuid,
+  p_title := 'Where should we eat lunch?',
+  p_place_ids := array[
+    '11111111-1111-1111-1111-111111111111'::uuid,
+    '22222222-2222-2222-2222-222222222222'::uuid
+  ],
+  p_duration_minutes := 120
+);
+
+-- 2. Cast or change vote on an open poll
+select public.vote_poll(
+  p_poll_id := '55555555-5555-5555-5555-555555555555'::uuid,
+  p_option_id := '66666666-6666-6666-6666-666666666666'::uuid
+);
+
+-- 3. Retract / delete vote
+select public.vote_poll(
+  p_poll_id := '55555555-5555-5555-5555-555555555555'::uuid,
+  p_option_id := null
+);
+
+-- 4. Get poll details with option metrics and winner computation
+select * from public.get_poll('55555555-5555-5555-5555-555555555555'::uuid);
+
+-- 5. List voters for a specific option (page size capped at 50)
+select * from public.get_poll_voters(
+  p_poll_id := '55555555-5555-5555-5555-555555555555'::uuid,
+  p_option_id := '66666666-6666-6666-6666-666666666666'::uuid,
+  p_page_size := 30
+);
+
+-- 6. Manually close a poll (creator or group admin only)
+select public.close_poll('55555555-5555-5555-5555-555555555555'::uuid);
+```
+
+---
+
+## 🗳️ Group Polls (Votes) (Migration 029)
+
+Migration `029_group_polls.sql` introduces interactive place voting in group chats:
+
+### 1. Schema & Strict Security Isolation
+- **Tables**:
+  - `public.polls`: Stores poll definitions (`conversation_id`, `created_by`, `title` (1-80 chars), `status` ('open'|'closed'), `closes_at`, `closed_at`, `created_at`).
+  - `public.poll_options`: Stores candidate places (`place_id` references `places(id) on delete set null`, snapshot `place_name`, `position` smallint, unique per poll).
+  - `public.poll_votes`: Tracks 1 vote per member per poll (`primary key (poll_id, user_id)`).
+- **Zero Client Access**: RLS is enabled on all three tables with `REVOKE ALL FROM anon, authenticated, public;` and no client policies. All operations occur strictly via `SECURITY DEFINER` functions with `search_path = ''`.
+- **No Invalid Constraints**: `closes_at` is not constrained against `created_at`, allowing tests to simulate expired polls by moving timestamps into the past.
+
+### 2. Business Rules
+- **Group Only**: Votes are restricted to group conversations where the caller is an active member. Direct chats raise `'Votes are for group chats'`.
+- **2 to 5 Places**: Requires between 2 and 5 distinct approved places. Nulls are dropped and duplicates de-duplicated while preserving order.
+- **Duration**: Duration must be between 15 and 1440 minutes (24 hours). Default is 360 minutes (6 hours).
+- **Group Concurrency**: A group may have at most 3 open polls concurrently (`'This group already has 3 open votes'`).
+- **Daily Rate Limit**: Users can start up to 5 polls in any rolling 24-hour window (`'Too many votes started today'`).
+- **Clock-Based Closing**: Polls automatically evaluate as `'closed'` when `now() >= closes_at` without requiring background cron workers or triggers.
+- **Manual Closing**: The poll creator or any active group admin can close a poll early via `close_poll()`.
+- **Ties & Winners**: When a poll is closed and has at least one vote, all options tied for the highest vote count are marked with `is_winner = true`. If 0 votes were cast, no winner is declared.
+- **Message Integration**:
+  - Automatically inserts an active message with `kind = 'poll'` and `poll_id`.
+  - Sets conversation preview to `'Started a vote'`.
+  - Poll messages cannot be unsent via `delete_my_message()` (raises `'Message not found'`).
+  - Unread counts and message rate limits treat poll messages like normal messages.
 
 ---
 
