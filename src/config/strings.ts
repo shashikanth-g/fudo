@@ -1397,6 +1397,8 @@ export const strings = {
     ok: 'OK',
     cancel: 'Cancel',
     close: 'Close',
+    clear: 'Clear',
+    results: 'Results',
     error: 'Error',
     retry: 'Retry',
   },

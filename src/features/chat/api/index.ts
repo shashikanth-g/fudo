@@ -324,12 +324,41 @@ export async function markRead(conversationId: string): Promise<void> {
       p_conversation_id: conversationId,
     });
 
-    if (error) throw error;
-  } catch (err) {
-    // Non-fatal, swallow or log error
-    if (__DEV__) {
-      console.warn('[ChatAPI] markRead error:', err);
+    if (error) {
+      if (__DEV__) {
+        console.warn('[markRead] conversation, error:', conversationId, error.message);
+      }
+      throw error;
     }
+    if (__DEV__) {
+      console.warn('[markRead] conversation, ok:', conversationId);
+    }
+  } catch (err) {
+    if (__DEV__) {
+      console.warn('[markRead] conversation, error:', conversationId, err);
+    }
+    throw err;
+  }
+}
+
+/**
+ * Fetches last read timestamps for other active members in a conversation.
+ */
+export async function getConversationReads(
+  conversationId: string
+): Promise<ConversationReadItem[]> {
+  try {
+    const { data, error } = await supabase.rpc('get_conversation_reads', {
+      p_conversation_id: conversationId,
+    });
+
+    if (error) throw error;
+    return (data ?? []) as ConversationReadItem[];
+  } catch (err) {
+    if (__DEV__) {
+      console.warn('[ChatAPI] getConversationReads error:', err);
+    }
+    return [];
   }
 }
 

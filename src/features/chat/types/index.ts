@@ -143,5 +143,4 @@ export interface ConversationMembershipContext {
   isActive: boolean;
 }
 
-export type { ConversationReadItem, GetConversationReadsParams };
 

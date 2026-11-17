@@ -9,6 +9,11 @@ import { formatMessageTime } from '../utils/date-format';
 import { PlaceCard } from './place-card';
 import { PostCard } from './post-card';
 
+export interface ReadReceiptInfo {
+  text: string;
+  accessibilityLabel: string;
+}
+
 interface MessageBubbleProps {
   message: OptimisticChatMessageItem;
   showTime?: boolean;
@@ -17,6 +22,7 @@ interface MessageBubbleProps {
   isGroup?: boolean;
   showSenderHeader?: boolean;
   onPressSender?: (senderId: string) => void;
+  readReceipt?: ReadReceiptInfo | null;
 }
 
 export const MessageBubble = memo(function MessageBubble({
@@ -27,6 +33,7 @@ export const MessageBubble = memo(function MessageBubble({
   isGroup = false,
   showSenderHeader = false,
   onPressSender,
+  readReceipt,
 }: MessageBubbleProps) {
   const { colors, typography, spacing, radius } = useTheme();
 
@@ -278,6 +285,27 @@ export const MessageBubble = memo(function MessageBubble({
           </Text>
         )}
       </View>
+
+      {/* Read Receipt (under the bubble's time, only when not sending/failed) */}
+      {Boolean(readReceipt && !isSending && !isFailed) && (
+        <View style={styles.readReceiptContainer}>
+          <Text
+            accessibilityRole="text"
+            accessibilityLabel={readReceipt?.accessibilityLabel}
+            style={[
+              styles.readReceiptText,
+              {
+                color: colors.textMuted,
+                fontFamily: typography.fontFamily.regular,
+                fontSize: typography.sizes.xs - 1,
+                marginTop: 1,
+              },
+            ]}
+          >
+            {readReceipt?.text}
+          </Text>
+        </View>
+      )}
     </View>
   );
 });
@@ -309,4 +337,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   failedText: {},
+  readReceiptContainer: {
+    marginTop: 1,
+  },
+  readReceiptText: {},
 });

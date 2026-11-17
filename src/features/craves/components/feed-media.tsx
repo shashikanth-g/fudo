@@ -6,7 +6,6 @@ import {
   NativeSyntheticEvent,
   StyleSheet,
   Text,
-  TouchableOpacity,
   TouchableWithoutFeedback,
   View,
 } from 'react-native';
@@ -127,7 +126,7 @@ export const FeedMedia = memo(function FeedMedia({
   onDoubleTapLike,
 }: FeedMediaProps) {
   const { colors, radius, spacing, typography } = useTheme();
-  const { isMuted, toggleMute } = useSharedSound();
+  const { isMuted } = useSharedSound();
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
   const [yumBurstVisible, setYumBurstVisible] = useState(false);
 
@@ -229,28 +228,6 @@ export const FeedMedia = memo(function FeedMedia({
               </View>
             </TouchableWithoutFeedback>
           )}
-
-          {/* Sound Mute/Unmute Toggle Button */}
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={toggleMute}
-            accessibilityRole="button"
-            accessibilityLabel={isMuted ? strings.craves.unmute : strings.craves.mute}
-            style={[
-              styles.muteButton,
-              {
-                backgroundColor: colors.mediaActionBg,
-                borderRadius: radius.full,
-                padding: spacing.xs + 2,
-              },
-            ]}
-          >
-            <Ionicons
-              name={isMuted ? 'volume-mute' : 'volume-high'}
-              size={18}
-              color={colors.mediaText}
-            />
-          </TouchableOpacity>
         </>
       ) : (
         /* Photo post: horizontal pager with dot indicator */
@@ -377,14 +354,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 10,
-  },
-  muteButton: {
-    position: 'absolute',
-    top: 72,
-    right: 16,
-    zIndex: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   dotsContainer: {
     position: 'absolute',

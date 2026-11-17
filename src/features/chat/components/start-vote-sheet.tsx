@@ -759,7 +759,7 @@ export const StartVoteSheet = memo(function StartVoteSheet({
                 styles.skeletonLine,
                 {
                   backgroundColor: colors.surfaceSubtle,
-                  borderRadius: radius.xs,
+                  borderRadius: radius.sm,
                   width: '60%',
                   height: 14,
                   marginBottom: 6,
@@ -771,7 +771,7 @@ export const StartVoteSheet = memo(function StartVoteSheet({
                 styles.skeletonLine,
                 {
                   backgroundColor: colors.surfaceSubtle,
-                  borderRadius: radius.xs,
+                  borderRadius: radius.sm,
                   width: '40%',
                   height: 10,
                 },

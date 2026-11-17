@@ -11,6 +11,7 @@ import { strings } from '@/config';
 import { useOpenProfile } from '@/features/social';
 import { useTheme } from '@/theme';
 import { FeedItemProps } from '../types';
+import { useSharedSound } from '../utils/sound-store';
 import { FeedActionBar } from './feed-action-bar';
 import { FeedMedia } from './feed-media';
 
@@ -47,6 +48,8 @@ export const FeedItem = memo(function FeedItem({
   const { colors, radius, spacing, typography } = useTheme();
   const [isCaptionExpanded, setIsCaptionExpanded] = useState(false);
   const openProfile = useOpenProfile();
+  const { isMuted, toggleMute } = useSharedSound();
+  const isVideo = item.media_type === 'video';
 
   const handleToggle = useCallback(
     (postId: string, liked: boolean) => {
@@ -112,6 +115,32 @@ export const FeedItem = memo(function FeedItem({
           },
         ]}
       >
+        {/* Video Sound Mute/Unmute Toggle Button: Bottom-left above info card */}
+        {isVideo && (
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={toggleMute}
+            accessibilityRole="button"
+            accessibilityLabel={isMuted ? strings.craves.unmute : strings.craves.mute}
+            style={[
+              styles.videoMuteButton,
+              {
+                backgroundColor: colors.mediaActionBg,
+                borderRadius: radius.full,
+                width: 40,
+                height: 40,
+                marginBottom: spacing.xs + 2,
+              },
+            ]}
+          >
+            <Ionicons
+              name={isMuted ? 'volume-mute' : 'volume-high'}
+              size={18}
+              color={colors.mediaText}
+            />
+          </TouchableOpacity>
+        )}
+
         <View
           style={[
             styles.scrimBackground,
@@ -423,9 +452,13 @@ const styles = StyleSheet.create({
   overlayContainer: {
     position: 'absolute',
     left: 0,
-    right: 0,
+    right: 84, // keep info card narrower than screen by action bar width + spacing
     bottom: 0,
     zIndex: 15,
+  },
+  videoMuteButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   scrimBackground: {
     backdropFilter: 'blur(8px)',

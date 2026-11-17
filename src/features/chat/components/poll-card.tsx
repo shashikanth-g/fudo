@@ -23,6 +23,7 @@ import { VotersSheet } from './voters-sheet';
 interface PollCardProps {
   message: ChatMessageItem;
   isScreenFocused?: boolean;
+  readReceipt?: { text: string; accessibilityLabel: string } | null;
 }
 
 export async function openMapNavigation(lat: number, lng: number): Promise<void> {
@@ -45,6 +46,7 @@ export async function openMapNavigation(lat: number, lng: number): Promise<void>
 export const PollCard = memo(function PollCard({
   message,
   isScreenFocused = true,
+  readReceipt,
 }: PollCardProps) {
   const router = useRouter();
   const { colors, radius, spacing, typography } = useTheme();
@@ -482,6 +484,27 @@ export const PollCard = memo(function PollCard({
           )}
         </View>
 
+        {/* Read Receipt (under the poll card) */}
+        {Boolean(readReceipt) && (
+          <View style={[styles.readReceiptContainer, { alignItems: 'flex-end', paddingHorizontal: 4 }]}>
+            <Text
+              accessibilityRole="text"
+              accessibilityLabel={readReceipt?.accessibilityLabel}
+              style={[
+                styles.readReceiptText,
+                {
+                  color: colors.textMuted,
+                  fontFamily: typography.fontFamily.regular,
+                  fontSize: typography.sizes.xs - 1,
+                  marginTop: 2,
+                },
+              ]}
+            >
+              {readReceipt?.text}
+            </Text>
+          </View>
+        )}
+
         {/* Voters Sheet */}
         <VotersSheet
           visible={Boolean(votersOption)}
@@ -504,6 +527,10 @@ const styles = StyleSheet.create({
   starterLabel: {
     paddingHorizontal: 4,
   },
+  readReceiptContainer: {
+    marginTop: 2,
+  },
+  readReceiptText: {},
   cardBody: {
     borderWidth: 1,
     overflow: 'hidden',

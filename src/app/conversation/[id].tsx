@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
   Alert,
+  AppState,
+  AppStateStatus,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -26,12 +28,13 @@ import {
   RequestBanner,
   StartVoteSheet,
   SystemMessageRow,
-  markRead,
   setActiveConversationId,
   useBlockUser,
   useConversationDetails,
+  useConversationReads,
   useGroupMembers,
   useLeaveConversation,
+  useMarkConversationRead,
   useMessages,
   useMyMembership,
   useRespondToRequest,
@@ -59,19 +62,28 @@ export default function ConversationScreen() {
   const [isVoteSheetOpen, setIsVoteSheetOpen] = useState(false);
   const flatListRef = useRef<FlatList<OptimisticChatMessageItem>>(null);
 
-  // Active conversation tracker for realtime & polling
+  const { markConversationAsRead } = useMarkConversationRead();
+  const { data: conversationReads = [] } = useConversationReads(
+    conversationId,
+    isScreenFocused
+  );
+
+  // Active conversation tracker for realtime & polling, and markRead on focus / unmount
   useFocusEffect(
     useCallback(() => {
       setIsScreenFocused(true);
       setActiveConversationId(conversationId);
       if (conversationId) {
-        void markRead(conversationId);
+        void markConversationAsRead(conversationId);
       }
       return () => {
         setIsScreenFocused(false);
         setActiveConversationId(null);
+        if (conversationId) {
+          void markConversationAsRead(conversationId);
+        }
       };
-    }, [conversationId])
+    }, [conversationId, markConversationAsRead])
   );
 
   const {
@@ -111,9 +123,27 @@ export default function ConversationScreen() {
   // Mark read when new messages arrive while screen is active
   useEffect(() => {
     if (conversationId && messages.length > 0) {
-      void markRead(conversationId);
+      void markConversationAsRead(conversationId);
     }
-  }, [conversationId, messages.length]);
+  }, [conversationId, messages.length, markConversationAsRead]);
+
+  // Mark read on app resume
+  useEffect(() => {
+    if (!conversationId) return;
+
+    const subscription = AppState.addEventListener(
+      'change',
+      (nextState: AppStateStatus) => {
+        if (nextState === 'active' && isScreenFocused) {
+          void markConversationAsRead(conversationId);
+        }
+      }
+    );
+
+    return () => {
+      subscription.remove();
+    };
+  }, [conversationId, isScreenFocused, markConversationAsRead]);
 
   const fallbackUsername = params.other_username ?? '';
   const otherUser = membershipData?.otherMember?.profiles;
@@ -386,6 +416,71 @@ export default function ConversationScreen() {
     }
   }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
 
+  // Find my most recent non-system message for read receipt display
+  const myLatestMessage = useMemo(() => {
+    return messages.find(m => m.is_mine && m.kind !== 'system');
+  }, [messages]);
+
+  const myLatestMessageId = myLatestMessage?.message_id;
+
+  const myLatestReceipt = useMemo(() => {
+    if (!myLatestMessage) return null;
+    if (
+      myLatestMessage.sendingStatus === 'sending' ||
+      myLatestMessage.sendingStatus === 'failed'
+    ) {
+      return null;
+    }
+
+    const msgTime = new Date(myLatestMessage.created_at).getTime();
+
+    if (!isGroup) {
+      // Direct chat: show "Seen" when other member's last_read_at >= created_at, else "Sent"
+      const otherMember = conversationReads[0];
+      const otherReadTime = otherMember?.last_read_at
+        ? new Date(otherMember.last_read_at).getTime()
+        : null;
+
+      if (otherReadTime != null && otherReadTime >= msgTime) {
+        return {
+          text: strings.chat.seen,
+          accessibilityLabel: strings.chat.seen,
+        };
+      }
+      return {
+        text: strings.chat.sent,
+        accessibilityLabel: strings.chat.sent,
+      };
+    } else {
+      // Group chat: show "Seen by N", "Seen by everyone", or "Sent"
+      const readers = conversationReads.filter(
+        r => r.last_read_at && new Date(r.last_read_at).getTime() >= msgTime
+      );
+      const N = readers.length;
+      const totalOtherMembers = conversationReads.length;
+
+      if (totalOtherMembers > 0 && N === totalOtherMembers) {
+        return {
+          text: strings.chat.seenByEveryone,
+          accessibilityLabel: strings.chat.seenByEveryone,
+        };
+      }
+      if (N > 0) {
+        return {
+          text: strings.chat.seenBy.replace('{count}', String(N)),
+          accessibilityLabel: strings.chat.seenByPeopleA11y.replace(
+            '{count}',
+            String(N)
+          ),
+        };
+      }
+      return {
+        text: strings.chat.sent,
+        accessibilityLabel: strings.chat.sent,
+      };
+    }
+  }, [myLatestMessage, isGroup, conversationReads]);
+
   // Date Separator calculation for inverted list
   const renderItem = useCallback(
     ({ item, index }: { item: OptimisticChatMessageItem; index: number }) => {
@@ -417,6 +512,9 @@ export default function ConversationScreen() {
             new Date(item.created_at).getTime() -
               new Date(nextItem.created_at).getTime()
           ) > 5 * 60 * 1000);
+
+      const receiptForItem =
+        isMine && item.message_id === myLatestMessageId ? myLatestReceipt : null;
 
       if (item.kind === 'system') {
         return (
@@ -485,7 +583,11 @@ export default function ConversationScreen() {
                 </View>
               </View>
             )}
-            <PollCard message={item} isScreenFocused={isScreenFocused} />
+            <PollCard
+              message={item}
+              isScreenFocused={isScreenFocused}
+              readReceipt={receiptForItem}
+            />
           </View>
         );
       }
@@ -528,6 +630,7 @@ export default function ConversationScreen() {
             onPressSender={handleOpenSenderProfile}
             onRetry={handleRetryMessage}
             onUnsend={handleUnsend}
+            readReceipt={receiptForItem}
           />
         </View>
       );
@@ -543,6 +646,8 @@ export default function ConversationScreen() {
       handleOpenSenderProfile,
       handleRetryMessage,
       handleUnsend,
+      myLatestMessageId,
+      myLatestReceipt,
     ]
   );
 

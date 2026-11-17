@@ -41,14 +41,9 @@ export function ChatScreenContent() {
   const [refreshing, setRefreshing] = useState(false);
   const [isScreenFocused, setIsScreenFocused] = useState(true);
 
-  useFocusEffect(
-    useCallback(() => {
-      setIsScreenFocused(true);
-      return () => {
-        setIsScreenFocused(false);
-      };
-    }, [])
-  );
+  const queryClient = useQueryClient();
+  const { user } = useSession();
+  const userId = user?.id;
 
   const {
     data,
@@ -61,9 +56,24 @@ export function ChatScreenContent() {
     isFetchingNextPage,
   } = useConversations(activeTab);
 
-  const queryClient = useQueryClient();
-  const { user } = useSession();
-  const userId = user?.id;
+  useFocusEffect(
+    useCallback(() => {
+      setIsScreenFocused(true);
+      void refetch();
+      if (userId) {
+        void queryClient.invalidateQueries({
+          queryKey: ['chat', 'unread-count', userId],
+        });
+        void queryClient.invalidateQueries({
+          queryKey: ['chat', 'request-count', userId],
+        });
+      }
+      return () => {
+        setIsScreenFocused(false);
+      };
+    }, [refetch, queryClient, userId])
+  );
+
 
   const { data: requestCount = 0 } = useRequestCount();
   const leaveMutation = useLeaveConversation();

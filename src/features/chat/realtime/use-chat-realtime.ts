@@ -50,6 +50,9 @@ export function useChatRealtime(userId: string | null | undefined): void {
           queryKey: ['chat', 'messages', userId, openConvId],
         });
         void queryClient.invalidateQueries({
+          queryKey: ['chat', 'reads', userId, openConvId],
+        });
+        void queryClient.invalidateQueries({
           queryKey: ['chat', 'membership', userId, openConvId],
         });
         void queryClient.invalidateQueries({
