@@ -41,6 +41,7 @@ Execute the SQL files in `supabase/migrations/` in the following numerical order
 | **27** | [`027_group_chats.sql`](./migrations/027_group_chats.sql)                           | Group chats: group conversation creation (1-19 members, 20 max, mutual follows & block checks, 5/day rate limit), admin controls (`is_group_admin`, `add_group_members`, `remove_group_member`, `set_group_admin`, `rename_group`), `leave_conversation` with auto-admin succession, candidate discovery (`get_group_candidates`), member listing (`get_group_members`), and updated `get_conversations` supporting groups. |
 | **28** | [`028_group_polish.sql`](./migrations/028_group_polish.sql)                         | Group polish: system messages (`created`, `joined`, `left`, `removed`, `renamed`, `admin_added`, `photo_changed`), group photo upload & management (`group-media` bucket, `set_group_photo`), always-listed active groups in inbox, destination-based sharing into groups (`get_share_destinations`, `share_to_destinations`), and unread count / rate limit refinements (system messages ignored by unread counts and rate limits, preview untouched). |
 | **29** | [`029_group_polls.sql`](./migrations/029_group_polls.sql)                         | Group polls (votes): `polls`, `poll_options`, and `poll_votes` tables with strict RLS isolation (no direct client access), `messages` kind 'poll' with `poll_id`, helper `poll_is_open`, and RPCs (`create_poll`, `vote_poll`, `close_poll`, `get_poll`, `get_poll_voters`). Enforces 2-5 places, 15m-24h duration, max 3 open polls per group, max 5 polls per day per person, clock-based and manual closing, ties as joint winners, and group-only restriction. |
+| **30** | [`030_stories.sql`](./migrations/030_stories.sql)                                 | Stories (ephemeral 24h photo & video updates): public `story-media` storage bucket (25 MB limit for photos & videos; JPEG, PNG, WebP, MP4, QuickTime), tables `public.stories` and `public.story_views` with strict RLS isolation (no direct client policies, access exclusively via SECURITY DEFINER), helper `can_view_stories_of` (follower + bidirectional unblocked check), and RPCs (`create_story`, `get_story_feed`, `get_user_stories`, `mark_story_viewed`, `get_story_viewers`, `delete_my_story`). |
 
 
 ---
@@ -1258,6 +1259,42 @@ select * from public.get_poll_voters(
 select public.close_poll('55555555-5555-5555-5555-555555555555'::uuid);
 ```
 
+### 17. Test Stories (`030_stories.sql`)
+
+```sql
+-- 1. Create a photo story with optional place tagging and caption (max 150 chars)
+select public.create_story(
+  p_media_type := 'photo',
+  p_media_url := 'https://your-project.supabase.co/storage/v1/object/public/story-media/' || auth.uid()::text || '/story_01.jpg',
+  p_thumbnail_url := null,
+  p_caption := 'Late night cravings at Nagarjuna!',
+  p_place_id := '11111111-1111-1111-1111-111111111111'::uuid
+);
+
+-- 2. Create a video story (requires thumbnail_url in the user folder)
+select public.create_story(
+  p_media_type := 'video',
+  p_media_url := 'https://your-project.supabase.co/storage/v1/object/public/story-media/' || auth.uid()::text || '/story_02.mp4',
+  p_thumbnail_url := 'https://your-project.supabase.co/storage/v1/object/public/story-media/' || auth.uid()::text || '/story_02_thumb.jpg',
+  p_caption := 'Fresh filter coffee brew ☕'
+);
+
+-- 3. Get story feed for current user (me first if active stories exist, then unseen, then rest)
+select * from public.get_story_feed(p_page_size := 30, p_page_offset := 0);
+
+-- 4. Get stories of a specific user (oldest first, only viewable if following & unblocked)
+select * from public.get_user_stories('00000000-0000-0000-0000-000000000002'::uuid);
+
+-- 5. Mark a story as viewed (idempotent, no-op for own or expired stories)
+select public.mark_story_viewed('77777777-7777-7777-7777-777777777777'::uuid);
+
+-- 6. View story viewers (author only, newest view first)
+select * from public.get_story_viewers('77777777-7777-7777-7777-777777777777'::uuid, p_page_size := 30, p_page_offset := 0);
+
+-- 7. Soft-delete my active story
+select public.delete_my_story('77777777-7777-7777-7777-777777777777'::uuid);
+```
+
 ---
 
 ## 🗳️ Group Polls (Votes) (Migration 029)
@@ -1286,6 +1323,51 @@ Migration `029_group_polls.sql` introduces interactive place voting in group cha
   - Sets conversation preview to `'Started a vote'`.
   - Poll messages cannot be unsent via `delete_my_message()` (raises `'Message not found'`).
   - Unread counts and message rate limits treat poll messages like normal messages.
+
+---
+
+## 📸 Stories (Ephemeral Updates) (Migration 030)
+
+Migration `030_stories.sql` introduces 24-hour ephemeral photos and videos for users and followers:
+
+### 1. Storage & Strict Isolation
+- **Storage Bucket (`story-media`)**:
+  - Public bucket with a 25 MB file size limit (`file_size_limit: 26214400`).
+  - Allowed MIME types: `image/jpeg`, `image/png`, `image/webp`, `video/mp4`, `video/quicktime`.
+  - Storage policies: `story_media_insert_own` and `story_media_delete_own` restrict uploads and deletions strictly to the user's own folder (`(storage.foldername(name))[1] = auth.uid()::text`).
+  - No update policy; no list policy for anon.
+  - File naming: the media bucket is public with random file names (UUIDs or timestamps) uploaded to user folders.
+  - Files of expired stories remain in storage until the scheduled background cleanup job runs.
+- **Zero Client Access on Tables**:
+  - `public.stories` and `public.story_views` have RLS enabled with `REVOKE ALL FROM anon, authenticated, public;` and no client policies.
+  - All operations take place strictly through `SECURITY DEFINER` functions with `search_path = ''`.
+
+### 2. Business Rules & Privacy
+- **Followers Only**:
+  - Stories are visible only to the author themselves or to users who follow the author (`public.follows` check in `can_view_stories_of`).
+- **Blocked People Never See Them**:
+  - Visibility strictly enforces bidirectional block checks via `public.is_blocked_between(auth.uid(), p_author_id)`. If either user has blocked the other, stories are invisible.
+- **24 Hours by the Clock**:
+  - `stories.expires_at` defaults to `now() + interval '24 hours'`.
+  - Queries filter active stories with `s.status = 'active' and s.expires_at > now()`.
+  - Expiration is determined directly by the clock without needing cron workers or database triggers.
+  - No check constraint ties `expires_at` to `created_at` (allowing test suites to simulate expiration by moving `expires_at` into the past).
+- **Video & Photo Media Constraints**:
+  - `media_type` must be `'photo'` or `'video'`.
+  - Videos require a `thumbnail_url` in the user's storage folder (`(media_type = 'video' and thumbnail_url is not null)`).
+  - Photos must not have a thumbnail (`(media_type = 'photo' and thumbnail_url is null)`).
+  - 15-second video duration limit is enforced client-side in the application.
+- **Daily Rate Limit**:
+  - Users can publish at most 20 stories in any rolling 24-hour window (`'Daily story limit reached'`).
+- **Caption & Tagging**:
+  - Caption length is capped at 150 characters (`char_length(caption) <= 150`).
+  - Optional `place_id` reference must point to an `'approved'` place (`'That place is not available'`).
+- **Feed & Story Views**:
+  - `get_story_feed()` returns grouped author items: current user first (only if active stories exist), followed by accounts with unseen stories, followed by remaining authors, sorted by `latest_story_at desc, user_id asc`.
+  - `get_user_stories()` returns an author's active stories in chronological order (oldest first). View counts are visible only to the story author (null for others).
+  - `mark_story_viewed()` records views idempotently (`on conflict do nothing`) and ignores own or unviewable stories.
+  - `get_story_viewers()` permits only the story author to view the viewer list (`'Only the author can see who viewed'`).
+  - `delete_my_story()` soft-deletes the story by setting `status = 'removed'`.
 
 ---
 

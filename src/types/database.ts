@@ -1367,6 +1367,117 @@ export interface PollVoterItem {
   voted_at: string;
 }
 
+/**
+ * 030_stories.sql Types
+ */
+
+export type StoryStatus = 'active' | 'removed';
+export type StoryMediaType = 'photo' | 'video';
+
+export interface StoryRow {
+  id: string;
+  user_id: string;
+  media_type: StoryMediaType;
+  media_url: string;
+  thumbnail_url: string | null;
+  caption: string | null;
+  place_id: string | null;
+  status: StoryStatus;
+  created_at: string;
+  expires_at: string;
+}
+
+export interface StoryViewRow {
+  story_id: string;
+  viewer_id: string;
+  viewed_at: string;
+}
+
+export interface StoriesTable {
+  Row: StoryRow;
+  Insert: never;
+  Update: never;
+}
+
+export interface StoryViewsTable {
+  Row: StoryViewRow;
+  Insert: never;
+  Update: never;
+}
+
+export interface CanViewStoriesOfParams {
+  p_author_id: string;
+}
+
+export interface CreateStoryParams {
+  p_media_type: StoryMediaType | string;
+  p_media_url: string;
+  p_thumbnail_url?: string | null;
+  p_caption?: string | null;
+  p_place_id?: string | null;
+}
+
+export interface GetStoryFeedParams {
+  p_page_size?: number;
+  p_page_offset?: number;
+}
+
+export interface StoryFeedItem {
+  user_id: string;
+  username: string;
+  display_name: string | null;
+  avatar_url: string | null;
+  is_verified: boolean;
+  is_me: boolean;
+  story_count: number;
+  unseen_count: number;
+  has_unseen: boolean;
+  latest_story_at: string;
+}
+
+export interface GetUserStoriesParams {
+  p_user_id: string;
+}
+
+export interface UserStoryItem {
+  story_id: string;
+  user_id: string;
+  media_type: StoryMediaType;
+  media_url: string;
+  thumbnail_url: string | null;
+  caption: string | null;
+  place_id: string | null;
+  place_name: string | null;
+  created_at: string;
+  expires_at: string;
+  seen: boolean;
+  view_count: number | null;
+}
+
+export interface MarkStoryViewedParams {
+  p_story_id: string;
+}
+
+export interface GetStoryViewersParams {
+  p_story_id: string;
+  p_page_size?: number;
+  p_page_offset?: number;
+}
+
+export interface StoryViewerItem {
+  user_id: string;
+  username: string;
+  display_name: string | null;
+  avatar_url: string | null;
+  is_verified: boolean;
+  viewed_at: string;
+}
+
+export interface DeleteMyStoryParams {
+  p_story_id: string;
+}
+
+
 
 
 
