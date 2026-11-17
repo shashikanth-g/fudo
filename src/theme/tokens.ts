@@ -37,6 +37,11 @@ export interface ColorPalette {
   pollWinnerBorder: string;
   pollWinnerBadge: string;
   pollWinnerBadgeText: string;
+  storyRingUnseen: string;
+  storyRingSeen: string;
+  storyScrim: string;
+  storyTextOnMedia: string;
+  storyTextOnMediaMuted: string;
 }
 
 export const pizzaPalette = {
@@ -87,6 +92,11 @@ export const lightColors: ColorPalette = {
   pollWinnerBorder: '#F6D878',
   pollWinnerBadge: '#E59800',
   pollWinnerBadgeText: '#FFFFFF',
+  storyRingUnseen: '#F26B1D',
+  storyRingSeen: '#DCD4CC',
+  storyScrim: 'rgba(0, 0, 0, 0.55)',
+  storyTextOnMedia: '#FFFFFF',
+  storyTextOnMediaMuted: 'rgba(255, 255, 255, 0.78)',
 };
 
 export const darkColors: ColorPalette = {
@@ -128,6 +138,11 @@ export const darkColors: ColorPalette = {
   pollWinnerBorder: '#6E551B',
   pollWinnerBadge: '#E59800',
   pollWinnerBadgeText: '#FFFFFF',
+  storyRingUnseen: '#F26B1D',
+  storyRingSeen: '#443D36',
+  storyScrim: 'rgba(0, 0, 0, 0.65)',
+  storyTextOnMedia: '#FFFFFF',
+  storyTextOnMediaMuted: 'rgba(255, 255, 255, 0.78)',
 };
 
 export const spacing = {

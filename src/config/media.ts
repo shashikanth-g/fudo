@@ -76,3 +76,24 @@ export const POST_MEDIA_CONFIG = {
 
 export type PostMediaConfig = typeof POST_MEDIA_CONFIG;
 
+/**
+ * Configuration and constraints for story media handling.
+ * Limits: 1 photo or 1 video (up to 15s and 25 MB),
+ * photo max 1600 px at quality 0.7, thumbnail max 720 px at quality 0.7,
+ * caption max 150 chars, photo display time 5000 ms.
+ */
+export const STORY_MEDIA_CONFIG = {
+  bucketName: 'story-media',
+  videoMaxDurationSeconds: 15,
+  videoMaxFileSizeBytes: 26214400, // 25 MB
+  photoMaxDimensionPx: 1600,
+  photoJpegQuality: 0.7,
+  thumbnailMaxDimensionPx: 720,
+  thumbnailJpegQuality: 0.7,
+  captionMaxLength: 150,
+  photoDisplayDurationMs: 5000,
+} as const;
+
+export type StoryMediaConfig = typeof STORY_MEDIA_CONFIG;
+
+

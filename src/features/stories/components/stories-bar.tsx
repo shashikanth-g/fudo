@@ -1,0 +1,182 @@
+import React, { memo, useCallback, useMemo } from 'react';
+import {
+  FlatList,
+  StyleSheet,
+  View,
+} from 'react-native';
+import { Href, useRouter } from 'expo-router';
+import { useSession } from '@/features/auth';
+import { useTheme } from '@/theme';
+import { useStoryFeed } from '../hooks';
+import { setStoryFeedUserIds } from '../store/story-feed-store';
+import { StoryFeedItem } from '../types';
+import { StoryBubble } from './story-bubble';
+
+export interface StoriesBarProps {
+  isFocused?: boolean;
+}
+
+export const StoriesBar = memo(function StoriesBar({
+  isFocused = true,
+}: StoriesBarProps) {
+  const router = useRouter();
+  const { colors, spacing, radius } = useTheme();
+  const { user } = useSession();
+  const userId = user?.id;
+
+  const { data: feed = [], isLoading, isError } = useStoryFeed(isFocused);
+
+  // Separate current user item from others
+  const meItem = useMemo(() => feed.find(item => item.is_me), [feed]);
+  const otherItems = useMemo(() => feed.filter(item => !item.is_me), [feed]);
+
+  const hasMyActiveStories = Boolean(meItem && meItem.story_count > 0);
+
+  const handlePressMyStory = useCallback(() => {
+    if (!userId) return;
+    const allUserIds = [userId, ...otherItems.map(item => item.user_id)];
+    setStoryFeedUserIds(allUserIds);
+    router.push(`/story/${userId}` as Href);
+  }, [userId, otherItems, router]);
+
+  const handlePressCreate = useCallback(() => {
+    router.push('/story/create' as Href);
+  }, [router]);
+
+  const handlePressOtherUser = useCallback(
+    (targetUserId: string) => {
+      const otherUserIds = otherItems.map(item => item.user_id);
+      setStoryFeedUserIds(otherUserIds);
+      router.push(`/story/${targetUserId}` as Href);
+    },
+    [otherItems, router]
+  );
+
+  const renderOtherItem = useCallback(
+    ({ item }: { item: StoryFeedItem }) => (
+      <StoryBubble
+        isMe={false}
+        hasActiveStory={item.story_count > 0}
+        hasUnseen={item.has_unseen}
+        avatarUrl={item.avatar_url}
+        displayName={item.display_name || item.username}
+        onPressStory={() => handlePressOtherUser(item.user_id)}
+      />
+    ),
+    [handlePressOtherUser]
+  );
+
+  const keyExtractor = useCallback(
+    (item: StoryFeedItem) => `story-bubble-${item.user_id}`,
+    []
+  );
+
+  // On error, show nothing extra so chat list is never blocked
+  if (isError) {
+    return null;
+  }
+
+  // Loading skeleton state
+  if (isLoading && feed.length === 0) {
+    return (
+      <View
+        style={[
+          styles.container,
+          {
+            backgroundColor: colors.surface,
+            borderBottomColor: colors.border,
+            paddingVertical: spacing.sm + 2,
+          },
+        ]}
+      >
+        <View style={styles.skeletonRow}>
+          {[1, 2, 3, 4, 5].map(i => (
+            <View key={`story-skeleton-${i}`} style={styles.skeletonItem}>
+              <View
+                style={[
+                  styles.skeletonCircle,
+                  {
+                    backgroundColor: colors.surfaceSubtle,
+                    borderRadius: radius.full,
+                  },
+                ]}
+              />
+              <View
+                style={[
+                  styles.skeletonBar,
+                  {
+                    backgroundColor: colors.surfaceSubtle,
+                    borderRadius: radius.sm,
+                    marginTop: spacing.xs,
+                  },
+                ]}
+              />
+            </View>
+          ))}
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View
+      style={[
+        styles.container,
+        {
+          backgroundColor: colors.surface,
+          borderBottomColor: colors.border,
+          paddingVertical: spacing.sm + 2,
+        },
+      ]}
+    >
+      <FlatList
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        data={otherItems}
+        renderItem={renderOtherItem}
+        keyExtractor={keyExtractor}
+        contentContainerStyle={[
+          styles.listContent,
+          { paddingHorizontal: spacing.sm },
+        ]}
+        ListHeaderComponent={
+          <StoryBubble
+            isMe={true}
+            hasActiveStory={hasMyActiveStories}
+            hasUnseen={false}
+            avatarUrl={user?.user_metadata?.avatar_url ?? meItem?.avatar_url}
+            displayName={user?.user_metadata?.display_name ?? meItem?.display_name}
+            onPressStory={handlePressMyStory}
+            onPressAdd={handlePressCreate}
+          />
+        }
+      />
+    </View>
+  );
+});
+
+const styles = StyleSheet.create({
+  container: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  listContent: {
+    alignItems: 'center',
+  },
+  skeletonRow: {
+    flexDirection: 'row',
+    paddingHorizontal: 12,
+  },
+  skeletonItem: {
+    alignItems: 'center',
+    marginHorizontal: 6,
+    width: 68,
+  },
+  skeletonCircle: {
+    width: 60,
+    height: 60,
+  },
+  skeletonBar: {
+    width: 48,
+    height: 10,
+  },
+});

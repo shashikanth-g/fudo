@@ -10,13 +10,14 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Href, useRouter } from 'expo-router';
+import { Href, useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { InfiniteData, useQueryClient } from '@tanstack/react-query';
 import { chatName, strings } from '@/config';
 import { useSession } from '@/features/auth';
 import { useOnlineStatus } from '@/features/map/hooks';
 import { NotificationBell } from '@/features/notifications/components/notification-bell';
+import { StoriesBar } from '@/features/stories';
 import { dedupeById } from '@/lib/dedupe';
 import { useTheme } from '@/theme';
 import {
@@ -38,6 +39,16 @@ export function ChatScreenContent() {
 
   const [activeTab, setActiveTab] = useState<ConversationFilter>('inbox');
   const [refreshing, setRefreshing] = useState(false);
+  const [isScreenFocused, setIsScreenFocused] = useState(true);
+
+  useFocusEffect(
+    useCallback(() => {
+      setIsScreenFocused(true);
+      return () => {
+        setIsScreenFocused(false);
+      };
+    }, [])
+  );
 
   const {
     data,
@@ -662,6 +673,11 @@ export function ChatScreenContent() {
           data={conversations}
           renderItem={renderItem}
           keyExtractor={keyExtractor}
+          ListHeaderComponent={
+            activeTab === 'inbox' ? (
+              <StoriesBar isFocused={isScreenFocused} />
+            ) : undefined
+          }
           onEndReached={handleEndReached}
           onEndReachedThreshold={0.3}
           ListFooterComponent={renderFooter}

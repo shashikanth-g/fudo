@@ -9,6 +9,7 @@ import {
   PLACE_MEDIA_CONFIG,
   POST_MEDIA_CONFIG,
   REVIEW_MEDIA_CONFIG,
+  STORY_MEDIA_CONFIG,
   strings,
 } from '@/config';
 import { supabase } from '@/lib/supabase';
@@ -643,12 +644,22 @@ export async function uploadPostVideo(
  */
 export async function makeVideoThumbnail(
   videoUri: string,
-  userId?: string
+  userId?: string,
+  bucketName: string = POST_MEDIA_CONFIG.bucketName
 ): Promise<string> {
   const player = createVideoPlayer(videoUri);
+  const maxDim =
+    bucketName === STORY_MEDIA_CONFIG.bucketName
+      ? STORY_MEDIA_CONFIG.thumbnailMaxDimensionPx
+      : POST_MEDIA_CONFIG.thumbnailMaxDimensionPx;
+  const quality =
+    bucketName === STORY_MEDIA_CONFIG.bucketName
+      ? STORY_MEDIA_CONFIG.thumbnailJpegQuality
+      : POST_MEDIA_CONFIG.thumbnailJpegQuality;
+
   const thumbnails = await player.generateThumbnailsAsync([0], {
-    maxWidth: POST_MEDIA_CONFIG.thumbnailMaxDimensionPx,
-    maxHeight: POST_MEDIA_CONFIG.thumbnailMaxDimensionPx,
+    maxWidth: maxDim,
+    maxHeight: maxDim,
   });
 
   if (!thumbnails || thumbnails.length === 0) {
@@ -659,11 +670,14 @@ export async function makeVideoThumbnail(
   const context = ImageManipulator.ImageManipulator.manipulate(thumb);
   const imageRef = await context.renderAsync();
   const saved = await imageRef.saveAsync({
-    compress: POST_MEDIA_CONFIG.thumbnailJpegQuality,
+    compress: quality,
     format: ImageManipulator.SaveFormat.JPEG,
   });
 
   if (userId) {
+    if (bucketName === STORY_MEDIA_CONFIG.bucketName) {
+      return await uploadStoryPhoto(saved.uri, userId);
+    }
     return await uploadPostPhoto(saved.uri, userId);
   }
   return saved.uri;
@@ -683,6 +697,83 @@ export async function deletePostFiles(urls: string[]): Promise<void> {
     if (paths.length > 0) {
       await supabase.storage
         .from(POST_MEDIA_CONFIG.bucketName)
+        .remove(paths);
+    }
+  } catch {
+    // Best-effort: ignore deletion errors
+  }
+}
+
+/**
+ * Uploads a story photo to Supabase storage in the story-media bucket.
+ * Resizes longest side <= 1600 px at JPEG quality 0.7.
+ * Streams the processed file directly from disk via signed upload URL.
+ */
+export async function uploadStoryPhoto(
+  uri: string,
+  userId: string,
+  onProgress?: UploadProgressCallback
+): Promise<string> {
+  const processed = await processImage(uri, {
+    maxDimensionPx: STORY_MEDIA_CONFIG.photoMaxDimensionPx,
+    jpegQuality: STORY_MEDIA_CONFIG.photoJpegQuality,
+  });
+
+  const randomName = generateRandomFileName();
+  const filePath = `${userId}/${randomName}.jpg`;
+
+  return await uploadFileStraightFromDisk({
+    bucketName: STORY_MEDIA_CONFIG.bucketName,
+    filePath,
+    localUri: processed.uri,
+    contentType: 'image/jpeg',
+    onProgress,
+  });
+}
+
+/**
+ * Uploads a story video to Supabase storage in the story-media bucket.
+ * Streams directly from disk via signed URL without loading into JS memory.
+ */
+export async function uploadStoryVideo(
+  uri: string,
+  userId: string,
+  mimeType?: string,
+  onProgress?: UploadProgressCallback,
+  timeoutMs?: number
+): Promise<string> {
+  const isQuickTime =
+    mimeType === 'video/quicktime' || uri.toLowerCase().endsWith('.mov');
+  const ext = isQuickTime ? '.mov' : '.mp4';
+  const contentType = isQuickTime ? 'video/quicktime' : 'video/mp4';
+
+  const randomName = generateRandomFileName();
+  const filePath = `${userId}/${randomName}${ext}`;
+
+  return await uploadFileStraightFromDisk({
+    bucketName: STORY_MEDIA_CONFIG.bucketName,
+    filePath,
+    localUri: uri,
+    contentType,
+    onProgress,
+    timeoutMs,
+  });
+}
+
+/**
+ * Removes story media files from Supabase storage (best-effort; failures ignored).
+ */
+export async function deleteStoryFiles(urls: string[]): Promise<void> {
+  if (!urls || urls.length === 0) return;
+
+  try {
+    const paths = urls
+      .map(url => deriveStoragePathFromUrl(url, STORY_MEDIA_CONFIG.bucketName))
+      .filter((path): path is string => Boolean(path));
+
+    if (paths.length > 0) {
+      await supabase.storage
+        .from(STORY_MEDIA_CONFIG.bucketName)
         .remove(paths);
     }
   } catch {
