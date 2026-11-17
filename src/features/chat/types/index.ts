@@ -36,7 +36,9 @@ import {
   SystemEvent,
   UserBlockRow,
   ClosePollParams,
+  ConversationReadItem,
   CreatePollParams,
+  GetConversationReadsParams,
   GetPollItem,
   GetPollParams,
   GetPollVotersParams,
@@ -86,7 +88,9 @@ export type {
   SystemEvent,
   UserBlockRow,
   ClosePollParams,
+  ConversationReadItem,
   CreatePollParams,
+  GetConversationReadsParams,
   GetPollItem,
   GetPollParams,
   GetPollVotersParams,
@@ -138,3 +142,6 @@ export interface ConversationMembershipContext {
   isPendingOutgoing: boolean;
   isActive: boolean;
 }
+
+export type { ConversationReadItem, GetConversationReadsParams };
+

@@ -46,7 +46,7 @@ export const ConversationItem = memo(function ConversationItem({
     ? item.other_display_name || (item.other_username ? `@${item.other_username}` : 'User')
     : item.title || strings.chat.tabTitle;
 
-  const preview = item.last_message_preview || strings.chat.emptyChatsTitle;
+  const preview = item.last_message_preview || strings.chat.noMessagesYet;
   const timeLabel = item.last_message_at ? formatTimeAgo(item.last_message_at) : '';
 
   const handleLongPress = useCallback(() => {

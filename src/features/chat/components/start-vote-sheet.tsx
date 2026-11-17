@@ -13,6 +13,7 @@ import {
   TextInput,
   TouchableOpacity,
   TouchableWithoutFeedback,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -65,6 +66,7 @@ export const StartVoteSheet = memo(function StartVoteSheet({
   onSuccess,
 }: StartVoteSheetProps) {
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
   const { colors, radius, spacing, typography } = useTheme();
 
   const slideAnim = useRef(new Animated.Value(600)).current;
@@ -82,15 +84,23 @@ export const StartVoteSheet = memo(function StartVoteSheet({
   const lat = userCoords?.lat ?? DEFAULT_MAP_CENTER.latitude;
   const lng = userCoords?.lng ?? DEFAULT_MAP_CENTER.longitude;
 
-  // Search places query
+  // Search places query & states
   const debouncedSearch = useDebouncedValue(searchQuery.trim(), 300);
   const [searchResults, setSearchResults] = useState<PlaceSearchResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [searchRetryKey, setSearchRetryKey] = useState(0);
 
   // Saved places shortcut
   const { favourites = [] } = useMyFavourites(null as unknown as 'want_to_visit');
 
   const createPollMutation = useCreatePoll(conversationId);
+
+  // Explicit sheet height (85% of window height, capped safely for small phones)
+  const sheetHeight = Math.max(
+    420,
+    Math.min(Math.round(windowHeight * 0.85), windowHeight - Math.max(insets.top, 20) - 16)
+  );
 
   // Reset when opened
   useEffect(() => {
@@ -100,6 +110,7 @@ export const StartVoteSheet = memo(function StartVoteSheet({
       setDurationMinutes(360);
       setSearchQuery('');
       setSearchResults([]);
+      setSearchError(null);
 
       Animated.parallel([
         Animated.timing(fadeAnim, {
@@ -129,20 +140,34 @@ export const StartVoteSheet = memo(function StartVoteSheet({
     }
   }, [visible, fadeAnim, slideAnim]);
 
-  // Execute search
+  // Execute search (load places near user as soon as sheet opens, or typed query)
   useEffect(() => {
+    if (!visible) return;
+
     let isCancelled = false;
 
     async function doSearch() {
       setIsSearching(true);
+      setSearchError(null);
+
       try {
         const places = await searchPlaces({
           q: debouncedSearch || undefined,
           lat,
           lng,
           radiusM: 50000, // 50 km radius
-          pageSize: 25,
+          pageSize: 30,
         });
+
+        if (__DEV__) {
+          console.warn('[StartVoteSheet] search', {
+            lat,
+            lng,
+            radiusM: 50000,
+            query: debouncedSearch || '(empty - near you)',
+            count: places.length,
+          });
+        }
 
         if (!isCancelled) {
           setSearchResults(
@@ -158,37 +183,39 @@ export const StartVoteSheet = memo(function StartVoteSheet({
             }))
           );
         }
-      } catch {
-        if (!isCancelled) setSearchResults([]);
+      } catch (err: unknown) {
+        if (!isCancelled) {
+          const msg =
+            err instanceof Error ? err.message : strings.chat.searchPlacesError;
+          setSearchError(msg);
+          setSearchResults([]);
+        }
       } finally {
-        if (!isCancelled) setIsSearching(false);
+        if (!isCancelled) {
+          setIsSearching(false);
+        }
       }
     }
 
-    if (visible) {
-      void doSearch();
-    }
+    void doSearch();
 
     return () => {
       isCancelled = true;
     };
-  }, [visible, debouncedSearch, lat, lng]);
+  }, [visible, debouncedSearch, lat, lng, searchRetryKey]);
 
-  const handleAddPlace = useCallback(
-    (place: SelectedPlace) => {
-      setSelectedPlaces(prev => {
-        if (prev.some(p => p.id === place.id)) {
-          return prev;
-        }
-        if (prev.length >= 5) {
-          Alert.alert(strings.common.error, strings.chat.maxPlacesNotice);
-          return prev;
-        }
-        return [...prev, place];
-      });
-    },
-    []
-  );
+  const handleAddPlace = useCallback((place: SelectedPlace) => {
+    setSelectedPlaces(prev => {
+      if (prev.some(p => p.id === place.id)) {
+        return prev;
+      }
+      if (prev.length >= 5) {
+        Alert.alert(strings.common.error, strings.chat.maxPlacesNotice);
+        return prev;
+      }
+      return [...prev, place];
+    });
+  }, []);
 
   const handleRemovePlace = useCallback((placeId: string) => {
     setSelectedPlaces(prev => prev.filter(p => p.id !== placeId));
@@ -223,7 +250,7 @@ export const StartVoteSheet = memo(function StartVoteSheet({
     [selectedPlaces]
   );
 
-  // Render Item for Search Results
+  // Render Item for Place Row - Full row is pressable (>= 44pt hit area)
   const renderPlaceItem = useCallback(
     ({ item }: { item: PlaceSearchResult }) => {
       const isSelected = selectedPlaceIds.has(item.id);
@@ -261,7 +288,19 @@ export const StartVoteSheet = memo(function StartVoteSheet({
       const metaText = metaParts.join(' · ');
 
       return (
-        <View
+        <TouchableOpacity
+          activeOpacity={0.7}
+          onPress={() => {
+            if (isSelected) {
+              handleRemovePlace(item.id);
+            } else {
+              handleAddPlace({ id: item.id, name: item.name });
+            }
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={`${item.name}, ${metaText || ''}, ${
+            isSelected ? strings.chat.addedPlace : strings.chat.addPlace
+          }`}
           style={[
             styles.placeItemRow,
             {
@@ -269,6 +308,7 @@ export const StartVoteSheet = memo(function StartVoteSheet({
               paddingVertical: spacing.sm + 2,
               borderBottomColor: colors.border,
               borderBottomWidth: StyleSheet.hairlineWidth,
+              backgroundColor: isSelected ? colors.primaryMuted : 'transparent',
             },
           ]}
         >
@@ -324,27 +364,17 @@ export const StartVoteSheet = memo(function StartVoteSheet({
             )}
           </View>
 
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={() => {
-              if (isSelected) {
-                handleRemovePlace(item.id);
-              } else {
-                handleAddPlace({ id: item.id, name: item.name });
-              }
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={`${isSelected ? strings.chat.addedPlace : strings.chat.addPlace} ${item.name}`}
+          <View
             style={[
               styles.addBtn,
               {
                 backgroundColor: isSelected
-                  ? colors.surfaceSubtle
-                  : colors.primary,
-                borderColor: isSelected ? colors.border : colors.primary,
+                  ? colors.primary
+                  : colors.surfaceSubtle,
+                borderColor: isSelected ? colors.primary : colors.border,
                 borderRadius: radius.full,
                 paddingHorizontal: spacing.sm + 2,
-                paddingVertical: 4,
+                paddingVertical: 5,
               },
             ]}
           >
@@ -352,14 +382,14 @@ export const StartVoteSheet = memo(function StartVoteSheet({
               <Ionicons
                 name="checkmark"
                 size={14}
-                color={colors.primary}
+                color="#FFFFFF"
                 style={{ marginRight: 2 }}
               />
             ) : (
               <Ionicons
                 name="add"
                 size={14}
-                color="#FFFFFF"
+                color={colors.primary}
                 style={{ marginRight: 2 }}
               />
             )}
@@ -367,7 +397,7 @@ export const StartVoteSheet = memo(function StartVoteSheet({
               style={[
                 styles.addBtnText,
                 {
-                  color: isSelected ? colors.primary : '#FFFFFF',
+                  color: isSelected ? '#FFFFFF' : colors.primary,
                   fontFamily: typography.fontFamily.semiBold,
                   fontSize: typography.sizes.xs,
                 },
@@ -375,8 +405,8 @@ export const StartVoteSheet = memo(function StartVoteSheet({
             >
               {isSelected ? strings.chat.addedPlace : strings.chat.addPlace}
             </Text>
-          </TouchableOpacity>
-        </View>
+          </View>
+        </TouchableOpacity>
       );
     },
     [
@@ -390,121 +420,12 @@ export const StartVoteSheet = memo(function StartVoteSheet({
     ]
   );
 
-  // Header of the FlatList (Input, Duration, Chips, Favorites)
-  const renderListHeader = () => (
-    <View style={styles.sheetHeaderContent}>
-      {/* Question / Title input */}
-      <View style={{ paddingHorizontal: spacing.md, paddingTop: spacing.sm }}>
-        <Text
-          style={[
-            styles.sectionLabel,
-            {
-              color: colors.text,
-              fontFamily: typography.fontFamily.semiBold,
-              fontSize: typography.sizes.xs,
-              marginBottom: spacing.xs,
-            },
-          ]}
-        >
-          {strings.chat.pollQuestionLabel}
-        </Text>
-        <View
-          style={[
-            styles.inputWrapper,
-            {
-              backgroundColor: colors.surfaceSubtle,
-              borderRadius: radius.md,
-              borderColor: colors.border,
-              borderWidth: 1,
-              paddingHorizontal: spacing.md,
-            },
-          ]}
-        >
-          <TextInput
-            value={title}
-            onChangeText={setTitle}
-            maxLength={80}
-            placeholder={strings.chat.pollQuestionPlaceholder}
-            placeholderTextColor={colors.textMuted}
-            style={[
-              styles.textInput,
-              {
-                color: colors.text,
-                fontFamily: typography.fontFamily.regular,
-                fontSize: typography.sizes.sm,
-                paddingVertical: Platform.OS === 'ios' ? spacing.sm : spacing.xs,
-              },
-            ]}
-          />
-        </View>
-      </View>
-
-      {/* Closes In Duration row */}
-      <View style={{ paddingHorizontal: spacing.md, paddingTop: spacing.md }}>
-        <Text
-          style={[
-            styles.sectionLabel,
-            {
-              color: colors.text,
-              fontFamily: typography.fontFamily.semiBold,
-              fontSize: typography.sizes.xs,
-              marginBottom: spacing.xs,
-            },
-          ]}
-        >
-          {strings.chat.closesInLabel}
-        </Text>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.durationChipsRow}
-        >
-          {DURATION_OPTIONS.map(opt => {
-            const isChosen = durationMinutes === opt.minutes;
-            return (
-              <TouchableOpacity
-                key={`dur-${opt.minutes}`}
-                activeOpacity={0.7}
-                onPress={() => setDurationMinutes(opt.minutes)}
-                accessibilityRole="button"
-                accessibilityLabel={`${strings.chat.closesInLabel} ${opt.label}`}
-                style={[
-                  styles.durationChip,
-                  {
-                    backgroundColor: isChosen
-                      ? colors.primary
-                      : colors.surfaceSubtle,
-                    borderColor: isChosen ? colors.primary : colors.border,
-                    borderRadius: radius.full,
-                    paddingHorizontal: spacing.md,
-                    paddingVertical: 6,
-                    marginRight: spacing.xs,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.durationChipText,
-                    {
-                      color: isChosen ? '#FFFFFF' : colors.text,
-                      fontFamily: isChosen
-                        ? typography.fontFamily.bold
-                        : typography.fontFamily.medium,
-                      fontSize: typography.sizes.xs,
-                    },
-                  ]}
-                >
-                  {opt.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-      </View>
-
-      {/* Selected Places Chips */}
-      <View style={{ paddingHorizontal: spacing.md, paddingTop: spacing.md }}>
-        <View style={styles.selectedPlacesHeader}>
+  // Header of FlatList: Title Input, Chips, Saved Places, Search Input
+  const renderListHeader = useMemo(() => {
+    return (
+      <View style={styles.sheetHeaderContent}>
+        {/* Question / Title input */}
+        <View style={{ paddingHorizontal: spacing.md, paddingTop: spacing.sm }}>
           <Text
             style={[
               styles.sectionLabel,
@@ -512,79 +433,269 @@ export const StartVoteSheet = memo(function StartVoteSheet({
                 color: colors.text,
                 fontFamily: typography.fontFamily.semiBold,
                 fontSize: typography.sizes.xs,
+                marginBottom: spacing.xs,
               },
             ]}
           >
-            {strings.chat.placesSectionTitle} ({selectedPlaces.length}/5)
+            {strings.chat.pollQuestionLabel}
           </Text>
-          <Text
+          <View
             style={[
-              styles.minPlacesHint,
+              styles.inputWrapper,
               {
-                color: colors.textMuted,
-                fontFamily: typography.fontFamily.regular,
-                fontSize: typography.sizes.xs,
+                backgroundColor: colors.surfaceSubtle,
+                borderRadius: radius.md,
+                borderColor: colors.border,
+                borderWidth: 1,
+                paddingHorizontal: spacing.md,
               },
             ]}
           >
-            {strings.chat.minPlacesNotice}
-          </Text>
+            <TextInput
+              value={title}
+              onChangeText={setTitle}
+              maxLength={80}
+              placeholder={strings.chat.pollQuestionPlaceholder}
+              placeholderTextColor={colors.textMuted}
+              style={[
+                styles.textInput,
+                {
+                  color: colors.text,
+                  fontFamily: typography.fontFamily.regular,
+                  fontSize: typography.sizes.sm,
+                  paddingVertical: Platform.OS === 'ios' ? spacing.sm : spacing.xs,
+                },
+              ]}
+            />
+          </View>
         </View>
 
-        {selectedPlaces.length > 0 && (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={[styles.chipsContainer, { marginTop: spacing.xs }]}
-          >
-            {selectedPlaces.map(p => (
-              <View
-                key={`chip-${p.id}`}
-                style={[
-                  styles.placeChip,
-                  {
-                    backgroundColor: colors.primaryMuted,
-                    borderColor: colors.primary,
-                    borderRadius: radius.full,
-                    paddingLeft: spacing.sm + 2,
-                    paddingRight: spacing.xs,
-                    paddingVertical: 4,
-                    marginRight: spacing.xs,
-                  },
-                ]}
-              >
-                <Text
-                  numberOfLines={1}
+        {/* Selected Places Chips */}
+        <View style={{ paddingHorizontal: spacing.md, paddingTop: spacing.md }}>
+          <View style={styles.selectedPlacesHeader}>
+            <Text
+              style={[
+                styles.sectionLabel,
+                {
+                  color: colors.text,
+                  fontFamily: typography.fontFamily.semiBold,
+                  fontSize: typography.sizes.xs,
+                },
+              ]}
+            >
+              {strings.chat.placesSectionTitle} ({selectedPlaces.length}/5)
+            </Text>
+            <Text
+              style={[
+                styles.minPlacesHint,
+                {
+                  color: colors.textMuted,
+                  fontFamily: typography.fontFamily.regular,
+                  fontSize: typography.sizes.xs,
+                },
+              ]}
+            >
+              {strings.chat.minPlacesNotice}
+            </Text>
+          </View>
+
+          {selectedPlaces.length > 0 ? (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={[styles.chipsContainer, { marginTop: spacing.xs }]}
+            >
+              {selectedPlaces.map(p => (
+                <View
+                  key={`chip-${p.id}`}
                   style={[
-                    styles.chipText,
+                    styles.placeChip,
                     {
-                      color: colors.primary,
-                      fontFamily: typography.fontFamily.semiBold,
-                      fontSize: typography.sizes.xs,
-                      maxWidth: 120,
+                      backgroundColor: colors.primaryMuted,
+                      borderColor: colors.primary,
+                      borderRadius: radius.full,
+                      paddingLeft: spacing.sm + 2,
+                      paddingRight: spacing.xs,
+                      paddingVertical: 4,
+                      marginRight: spacing.xs,
                     },
                   ]}
                 >
-                  {p.name}
-                </Text>
-                <TouchableOpacity
-                  onPress={() => handleRemovePlace(p.id)}
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${strings.chat.removePlace} ${p.name}`}
-                  style={styles.chipRemoveBtn}
-                >
-                  <Ionicons name="close-circle" size={16} color={colors.primary} />
-                </TouchableOpacity>
-              </View>
-            ))}
-          </ScrollView>
-        )}
-      </View>
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.chipText,
+                      {
+                        color: colors.primary,
+                        fontFamily: typography.fontFamily.semiBold,
+                        fontSize: typography.sizes.xs,
+                        maxWidth: 120,
+                      },
+                    ]}
+                  >
+                    {p.name}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() => handleRemovePlace(p.id)}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${strings.chat.removePlace} ${p.name}`}
+                    style={styles.chipRemoveBtn}
+                  >
+                    <Ionicons name="close-circle" size={16} color={colors.primary} />
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </ScrollView>
+          ) : (
+            <Text
+              style={[
+                styles.emptyChipsHint,
+                {
+                  color: colors.textMuted,
+                  fontFamily: typography.fontFamily.regular,
+                  fontSize: typography.sizes.xs,
+                  marginTop: 4,
+                },
+              ]}
+            >
+              {strings.chat.minPlacesNotice}
+            </Text>
+          )}
+        </View>
 
-      {/* Saved Places Shortcut */}
-      {favourites.length > 0 && (
-        <View style={{ paddingHorizontal: spacing.md, paddingTop: spacing.md }}>
+        {/* Saved Places Shortcut */}
+        {favourites.length > 0 && (
+          <View style={{ paddingHorizontal: spacing.md, paddingTop: spacing.md }}>
+            <Text
+              style={[
+                styles.sectionLabel,
+                {
+                  color: colors.textMuted,
+                  fontFamily: typography.fontFamily.semiBold,
+                  fontSize: typography.sizes.xs - 1,
+                  textTransform: 'uppercase',
+                  marginBottom: spacing.xs,
+                },
+              ]}
+            >
+              {strings.chat.savedPlaces}
+            </Text>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.savedPlacesRow}
+            >
+              {favourites.map(f => {
+                const isSelected = selectedPlaceIds.has(f.id);
+                return (
+                  <TouchableOpacity
+                    key={`fav-${f.id}`}
+                    activeOpacity={0.7}
+                    onPress={() => {
+                      if (isSelected) {
+                        handleRemovePlace(f.id);
+                      } else {
+                        handleAddPlace({ id: f.id, name: f.name });
+                      }
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${f.name}, saved place`}
+                    style={[
+                      styles.savedPlaceBtn,
+                      {
+                        backgroundColor: isSelected
+                          ? colors.primaryMuted
+                          : colors.surfaceSubtle,
+                        borderColor: isSelected ? colors.primary : colors.border,
+                        borderRadius: radius.full,
+                        paddingHorizontal: spacing.sm + 2,
+                        paddingVertical: 5,
+                        marginRight: spacing.xs,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name={isSelected ? 'checkmark' : 'bookmark'}
+                      size={12}
+                      color={isSelected ? colors.primary : colors.textMuted}
+                      style={{ marginRight: 4 }}
+                    />
+                    <Text
+                      numberOfLines={1}
+                      style={{
+                        color: isSelected ? colors.primary : colors.text,
+                        fontFamily: typography.fontFamily.medium,
+                        fontSize: typography.sizes.xs,
+                        maxWidth: 130,
+                      }}
+                    >
+                      {f.name}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
+        )}
+
+        {/* Search Input Box */}
+        <View
+          style={{
+            paddingHorizontal: spacing.md,
+            paddingTop: spacing.md,
+            paddingBottom: spacing.sm,
+          }}
+        >
+          <View
+            style={[
+              styles.searchInputWrapper,
+              {
+                backgroundColor: colors.surfaceSubtle,
+                borderRadius: radius.full,
+                paddingHorizontal: spacing.md,
+                borderColor: colors.border,
+                borderWidth: StyleSheet.hairlineWidth,
+              },
+            ]}
+          >
+            <Ionicons
+              name="search"
+              size={16}
+              color={colors.textMuted}
+              style={{ marginRight: spacing.xs }}
+            />
+            <TextInput
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              placeholder={strings.chat.placesSearchPlaceholder}
+              placeholderTextColor={colors.textMuted}
+              style={[
+                styles.searchInput,
+                {
+                  color: colors.text,
+                  fontFamily: typography.fontFamily.regular,
+                  fontSize: typography.sizes.sm,
+                  paddingVertical: Platform.OS === 'ios' ? spacing.sm : spacing.xs,
+                },
+              ]}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+            {Boolean(searchQuery) && (
+              <TouchableOpacity
+                onPress={() => setSearchQuery('')}
+                accessibilityRole="button"
+                accessibilityLabel={strings.common.clear}
+              >
+                <Ionicons name="close-circle" size={16} color={colors.textMuted} />
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+
+        {/* Section title for Places List */}
+        <View style={{ paddingHorizontal: spacing.md, paddingBottom: 4 }}>
           <Text
             style={[
               styles.sectionLabel,
@@ -593,120 +704,182 @@ export const StartVoteSheet = memo(function StartVoteSheet({
                 fontFamily: typography.fontFamily.semiBold,
                 fontSize: typography.sizes.xs - 1,
                 textTransform: 'uppercase',
-                marginBottom: spacing.xs,
               },
             ]}
           >
-            {strings.chat.savedPlaces}
+            {debouncedSearch
+              ? strings.common?.results || 'Results'
+              : strings.chat.placesNearYou || 'Places near you'}
           </Text>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.savedPlacesRow}
-          >
-            {favourites.map(f => {
-              const isSelected = selectedPlaceIds.has(f.id);
-              return (
-                <TouchableOpacity
-                  key={`fav-${f.id}`}
-                  activeOpacity={0.7}
-                  onPress={() => {
-                    if (isSelected) {
-                      handleRemovePlace(f.id);
-                    } else {
-                      handleAddPlace({ id: f.id, name: f.name });
-                    }
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${f.name}, saved place`}
-                  style={[
-                    styles.savedPlaceBtn,
-                    {
-                      backgroundColor: isSelected
-                        ? colors.primaryMuted
-                        : colors.surfaceSubtle,
-                      borderColor: isSelected ? colors.primary : colors.border,
-                      borderRadius: radius.full,
-                      paddingHorizontal: spacing.sm + 2,
-                      paddingVertical: 5,
-                      marginRight: spacing.xs,
-                    },
-                  ]}
-                >
-                  <Ionicons
-                    name={isSelected ? 'checkmark' : 'bookmark'}
-                    size={12}
-                    color={isSelected ? colors.primary : colors.textMuted}
-                    style={{ marginRight: 4 }}
-                  />
-                  <Text
-                    numberOfLines={1}
-                    style={{
-                      color: isSelected ? colors.primary : colors.text,
-                      fontFamily: typography.fontFamily.medium,
-                      fontSize: typography.sizes.xs,
-                      maxWidth: 130,
-                    }}
-                  >
-                    {f.name}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
         </View>
-      )}
+      </View>
+    );
+  }, [
+    colors,
+    radius,
+    spacing,
+    typography,
+    title,
+    selectedPlaces,
+    favourites,
+    selectedPlaceIds,
+    searchQuery,
+    debouncedSearch,
+    handleAddPlace,
+    handleRemovePlace,
+  ]);
 
-      {/* Search Input Box */}
-      <View
-        style={{
-          paddingHorizontal: spacing.md,
-          paddingTop: spacing.md,
-          paddingBottom: spacing.xs,
-        }}
-      >
+  // Loading skeleton rows
+  const renderLoadingSkeletons = () => (
+    <View style={{ paddingHorizontal: spacing.md, paddingTop: spacing.sm }}>
+      {[1, 2, 3, 4].map(idx => (
         <View
+          key={`skeleton-${idx}`}
           style={[
-            styles.searchInputWrapper,
+            styles.skeletonRow,
             {
-              backgroundColor: colors.surfaceSubtle,
-              borderRadius: radius.full,
-              paddingHorizontal: spacing.md,
+              borderBottomColor: colors.border,
+              borderBottomWidth: StyleSheet.hairlineWidth,
+              paddingVertical: spacing.sm + 4,
             },
           ]}
         >
-          <Ionicons
-            name="search"
-            size={16}
-            color={colors.textMuted}
-            style={{ marginRight: spacing.xs }}
-          />
-          <TextInput
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            placeholder={strings.chat.placesSearchPlaceholder}
-            placeholderTextColor={colors.textMuted}
+          <View
             style={[
-              styles.searchInput,
+              styles.placeThumbPlaceholder,
               {
-                color: colors.text,
-                fontFamily: typography.fontFamily.regular,
-                fontSize: typography.sizes.sm,
-                paddingVertical: Platform.OS === 'ios' ? spacing.sm : spacing.xs,
+                borderRadius: radius.sm,
+                backgroundColor: colors.surfaceSubtle,
               },
             ]}
-            autoCapitalize="none"
-            autoCorrect={false}
           />
-          {Boolean(searchQuery) && (
-            <TouchableOpacity onPress={() => setSearchQuery('')}>
-              <Ionicons name="close-circle" size={16} color={colors.textMuted} />
-            </TouchableOpacity>
-          )}
+          <View style={styles.placeTextCol}>
+            <View
+              style={[
+                styles.skeletonLine,
+                {
+                  backgroundColor: colors.surfaceSubtle,
+                  borderRadius: radius.xs,
+                  width: '60%',
+                  height: 14,
+                  marginBottom: 6,
+                },
+              ]}
+            />
+            <View
+              style={[
+                styles.skeletonLine,
+                {
+                  backgroundColor: colors.surfaceSubtle,
+                  borderRadius: radius.xs,
+                  width: '40%',
+                  height: 10,
+                },
+              ]}
+            />
+          </View>
+          <View
+            style={[
+              styles.skeletonBtn,
+              {
+                backgroundColor: colors.surfaceSubtle,
+                borderRadius: radius.full,
+                width: 60,
+                height: 26,
+              },
+            ]}
+          />
         </View>
-      </View>
+      ))}
     </View>
   );
+
+  // Empty or Error State
+  const renderEmptyComponent = () => {
+    if (isSearching) {
+      return renderLoadingSkeletons();
+    }
+
+    if (searchError) {
+      return (
+        <View style={[styles.centeredState, { padding: spacing.xl }]}>
+          <Ionicons
+            name="alert-circle-outline"
+            size={36}
+            color={colors.danger}
+            style={{ marginBottom: spacing.xs }}
+          />
+          <Text
+            style={[
+              styles.errorStateText,
+              {
+                color: colors.text,
+                fontFamily: typography.fontFamily.medium,
+                fontSize: typography.sizes.sm,
+                textAlign: 'center',
+                marginBottom: spacing.sm,
+              },
+            ]}
+          >
+            {searchError}
+          </Text>
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={() => setSearchRetryKey(k => k + 1)}
+            accessibilityRole="button"
+            accessibilityLabel={strings.common.retry}
+            style={[
+              styles.retryBtn,
+              {
+                backgroundColor: colors.surfaceSubtle,
+                borderColor: colors.border,
+                borderRadius: radius.full,
+                paddingHorizontal: spacing.md,
+                paddingVertical: 6,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.retryBtnText,
+                {
+                  color: colors.primary,
+                  fontFamily: typography.fontFamily.semiBold,
+                  fontSize: typography.sizes.xs,
+                },
+              ]}
+            >
+              {strings.common.retry}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      );
+    }
+
+    return (
+      <View style={[styles.centeredState, { padding: spacing.xl }]}>
+        <Ionicons
+          name="search-outline"
+          size={32}
+          color={colors.textMuted}
+          style={{ marginBottom: spacing.xs }}
+        />
+        <Text
+          style={[
+            styles.emptyResultsText,
+            {
+              color: colors.textMuted,
+              fontFamily: typography.fontFamily.regular,
+              fontSize: typography.sizes.sm,
+              textAlign: 'center',
+            },
+          ]}
+        >
+          {strings.chat.noPlacesFound}
+        </Text>
+      </View>
+    );
+  };
 
   return (
     <Modal
@@ -736,6 +909,7 @@ export const StartVoteSheet = memo(function StartVoteSheet({
           style={[
             styles.sheetContent,
             {
+              height: sheetHeight,
               backgroundColor: colors.surface,
               borderColor: colors.border,
               borderTopLeftRadius: radius.lg,
@@ -744,7 +918,7 @@ export const StartVoteSheet = memo(function StartVoteSheet({
             },
           ]}
         >
-          {/* Header */}
+          {/* 1. Fixed Header */}
           <View
             style={[
               styles.sheetTopHeader,
@@ -780,56 +954,100 @@ export const StartVoteSheet = memo(function StartVoteSheet({
             </TouchableOpacity>
           </View>
 
-          {/* Single FlatList with Header and Search Results */}
-          <View style={styles.listWrapper}>
+          {/* 2. Body with flex: 1 and minHeight: 0 containing the single FlatList */}
+          <View style={styles.sheetBody}>
             <FlatList
+              style={styles.placesList}
               data={searchResults}
               renderItem={renderPlaceItem}
               keyExtractor={item => item.id}
               ListHeaderComponent={renderListHeader}
-              ListEmptyComponent={
-                isSearching ? (
-                  <View style={[styles.centeredState, { padding: spacing.xl }]}>
-                    <ActivityIndicator size="small" color={colors.primary} />
-                  </View>
-                ) : (
-                  <View style={[styles.centeredState, { padding: spacing.xl }]}>
-                    <Text
-                      style={[
-                        styles.emptyResultsText,
-                        {
-                          color: colors.textMuted,
-                          fontFamily: typography.fontFamily.regular,
-                          fontSize: typography.sizes.sm,
-                        },
-                      ]}
-                    >
-                      {strings.chat.noPlacesFound}
-                    </Text>
-                  </View>
-                )
-              }
+              ListEmptyComponent={renderEmptyComponent}
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={{
-                paddingBottom: Math.max(insets.bottom, spacing.md) + 70,
+                paddingBottom: spacing.lg,
               }}
             />
           </View>
 
-          {/* Bottom Start Vote Action Bar */}
+          {/* 3. Fixed Footer with Duration Chips and Start Vote Action */}
           <View
             style={[
-              styles.bottomBar,
+              styles.fixedFooter,
               {
                 borderTopColor: colors.border,
                 borderTopWidth: StyleSheet.hairlineWidth,
                 backgroundColor: colors.surface,
                 paddingHorizontal: spacing.md,
-                paddingTop: spacing.sm,
+                paddingTop: spacing.xs + 2,
                 paddingBottom: Math.max(insets.bottom, spacing.sm),
               },
             ]}
           >
+            {/* Closes in Duration row */}
+            <View style={styles.durationRowWrapper}>
+              <Text
+                style={[
+                  styles.durationLabel,
+                  {
+                    color: colors.textMuted,
+                    fontFamily: typography.fontFamily.medium,
+                    fontSize: typography.sizes.xs,
+                    marginRight: spacing.sm,
+                  },
+                ]}
+              >
+                {strings.chat.closesInLabel}:
+              </Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.durationChipsRow}
+              >
+                {DURATION_OPTIONS.map(opt => {
+                  const isChosen = durationMinutes === opt.minutes;
+                  return (
+                    <TouchableOpacity
+                      key={`dur-${opt.minutes}`}
+                      activeOpacity={0.7}
+                      onPress={() => setDurationMinutes(opt.minutes)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${strings.chat.closesInLabel} ${opt.label}`}
+                      style={[
+                        styles.durationChip,
+                        {
+                          backgroundColor: isChosen
+                            ? colors.primary
+                            : colors.surfaceSubtle,
+                          borderColor: isChosen ? colors.primary : colors.border,
+                          borderRadius: radius.full,
+                          paddingHorizontal: spacing.sm + 2,
+                          paddingVertical: 4,
+                          marginRight: spacing.xs,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.durationChipText,
+                          {
+                            color: isChosen ? '#FFFFFF' : colors.text,
+                            fontFamily: isChosen
+                              ? typography.fontFamily.bold
+                              : typography.fontFamily.medium,
+                            fontSize: typography.sizes.xs - 1,
+                          },
+                        ]}
+                      >
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </View>
+
+            {/* Start Vote Button */}
             <TouchableOpacity
               activeOpacity={0.8}
               onPress={handleStartVote}
@@ -849,7 +1067,8 @@ export const StartVoteSheet = memo(function StartVoteSheet({
                       ? colors.surfaceSubtle
                       : colors.primary,
                   borderRadius: radius.full,
-                  paddingVertical: spacing.sm + 4,
+                  paddingVertical: spacing.sm + 2,
+                  marginTop: spacing.xs + 2,
                 },
               ]}
             >
@@ -889,9 +1108,9 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   sheetContent: {
-    maxHeight: '90%',
     borderTopWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
+    flexDirection: 'column',
   },
   sheetTopHeader: {
     flexDirection: 'row',
@@ -902,20 +1121,18 @@ const styles = StyleSheet.create({
   closeBtn: {
     padding: 4,
   },
-  listWrapper: {
+  sheetBody: {
+    flex: 1,
+    minHeight: 0,
+  },
+  placesList: {
     flex: 1,
   },
   sheetHeaderContent: {},
   sectionLabel: {},
+  emptyChipsHint: {},
   inputWrapper: {},
   textInput: {},
-  durationChipsRow: {
-    paddingVertical: 2,
-  },
-  durationChip: {
-    borderWidth: 1,
-  },
-  durationChipText: {},
   selectedPlacesHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -955,12 +1172,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   placeThumb: {
-    width: 36,
-    height: 36,
+    width: 38,
+    height: 38,
   },
   placeThumbPlaceholder: {
-    width: 36,
-    height: 36,
+    width: 38,
+    height: 38,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -981,8 +1198,31 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  errorStateText: {},
+  retryBtn: {
+    borderWidth: 1,
+  },
+  retryBtnText: {},
   emptyResultsText: {},
-  bottomBar: {},
+  skeletonRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  skeletonLine: {},
+  skeletonBtn: {},
+  fixedFooter: {},
+  durationRowWrapper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  durationLabel: {},
+  durationChipsRow: {
+    paddingVertical: 2,
+  },
+  durationChip: {
+    borderWidth: 1,
+  },
+  durationChipText: {},
   primaryBtn: {
     alignItems: 'center',
     justifyContent: 'center',

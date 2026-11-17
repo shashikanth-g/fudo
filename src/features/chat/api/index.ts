@@ -6,6 +6,7 @@ import {
   ConversationFilter,
   ConversationListItem,
   ConversationMemberWithProfile,
+  ConversationReadItem,
   ConversationRow,
   GroupCandidateItem,
   GroupMemberItem,
