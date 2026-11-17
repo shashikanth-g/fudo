@@ -42,6 +42,8 @@ Execute the SQL files in `supabase/migrations/` in the following numerical order
 | **28** | [`028_group_polish.sql`](./migrations/028_group_polish.sql)                         | Group polish: system messages (`created`, `joined`, `left`, `removed`, `renamed`, `admin_added`, `photo_changed`), group photo upload & management (`group-media` bucket, `set_group_photo`), always-listed active groups in inbox, destination-based sharing into groups (`get_share_destinations`, `share_to_destinations`), and unread count / rate limit refinements (system messages ignored by unread counts and rate limits, preview untouched). |
 | **29** | [`029_group_polls.sql`](./migrations/029_group_polls.sql)                         | Group polls (votes): `polls`, `poll_options`, and `poll_votes` tables with strict RLS isolation (no direct client access), `messages` kind 'poll' with `poll_id`, helper `poll_is_open`, and RPCs (`create_poll`, `vote_poll`, `close_poll`, `get_poll`, `get_poll_voters`). Enforces 2-5 places, 15m-24h duration, max 3 open polls per group, max 5 polls per day per person, clock-based and manual closing, ties as joint winners, and group-only restriction. |
 | **30** | [`030_stories.sql`](./migrations/030_stories.sql)                                 | Stories (ephemeral 24h photo & video updates): public `story-media` storage bucket (25 MB limit for photos & videos; JPEG, PNG, WebP, MP4, QuickTime), tables `public.stories` and `public.story_views` with strict RLS isolation (no direct client policies, access exclusively via SECURITY DEFINER), helper `can_view_stories_of` (follower + bidirectional unblocked check), and RPCs (`create_story`, `get_story_feed`, `get_user_stories`, `mark_story_viewed`, `get_story_viewers`, `delete_my_story`). |
+| **31** | [`031_read_receipts.sql`](./migrations/031_read_receipts.sql)                     | Read receipts & unread audit: `get_conversation_reads` RPC returning read timestamps (`last_read_at`) for other active members in a conversation (excluding pending, declined, and left members), audit confirming unified unread message rule across `mark_conversation_read`, `get_conversations`, and `get_unread_chat_count`. |
+
 
 
 ---
@@ -1295,6 +1297,23 @@ select * from public.get_story_viewers('77777777-7777-7777-7777-777777777777'::u
 select public.delete_my_story('77777777-7777-7777-7777-777777777777'::uuid);
 ```
 
+### 18. Test Read Receipts & Unread Audit (`031_read_receipts.sql`)
+
+```sql
+-- 1. Fetch read timestamps of other active members in a conversation
+select * from public.get_conversation_reads('33333333-3333-3333-3333-333333333333'::uuid);
+
+-- 2. Mark conversation as read (updates caller's last_read_at to now())
+select public.mark_conversation_read('33333333-3333-3333-3333-333333333333'::uuid);
+
+-- 3. Verify unread badge count (counts active chats with active, non-system unread messages)
+select public.get_unread_chat_count();
+
+-- 4. Verify conversation list unread_count per conversation
+select conversation_id, kind, title, unread_count from public.get_conversations('inbox', 20, 0);
+```
+
+
 ---
 
 ## 🗳️ Group Polls (Votes) (Migration 029)
@@ -1368,6 +1387,41 @@ Migration `030_stories.sql` introduces 24-hour ephemeral photos and videos for u
   - `mark_story_viewed()` records views idempotently (`on conflict do nothing`) and ignores own or unviewable stories.
   - `get_story_viewers()` permits only the story author to view the viewer list (`'Only the author can see who viewed'`).
   - `delete_my_story()` soft-deletes the story by setting `status = 'removed'`.
+
+---
+
+## 👁️ Read Receipts & Unread Consistency (Migration 031)
+
+Migration `031_read_receipts.sql` introduces conversation read receipts and audits unread message logic across all chat functions:
+
+### 1. Read Receipts (`get_conversation_reads`)
+- **Signature**: `public.get_conversation_reads(p_conversation_id uuid) returns table (user_id uuid, last_read_at timestamptz)`
+- **Security & Authorization**:
+  - `SECURITY DEFINER` with `search_path = ''`.
+  - Strictly requires authenticated caller (`auth.uid() is not null`).
+  - Requires caller to be a member of the conversation via `public.is_conversation_member(p_conversation_id)` (checks `active` or `pending` membership); otherwise raises `'You are not part of this conversation'`.
+- **Target Audience Filtering**:
+  - Returns one row per **OTHER** member (`user_id <> auth.uid()`).
+  - Filters strictly to `state = 'active'` (never returns members in `'pending'`, `'declined'`, or `'left'` states).
+  - Returns `last_read_at` (nullable `timestamptz`).
+  - Ordered deterministically by `cm.last_read_at desc nulls last, cm.user_id asc`.
+
+### 2. Unified Unread Message Definition & Audit
+All three read and unread calculation functions adhere to the exact same contract:
+- **Unread Message Rule**:
+  A message is counted as unread for the current user if and only if:
+  1. `m.sender_id <> auth.uid()` (sent by someone else)
+  2. `m.status = 'active'` (message has not been deleted/unsent)
+  3. `m.kind <> 'system'` (system event notices do not trigger unread counters)
+  4. `(my_cm.last_read_at is null or m.created_at > my_cm.last_read_at)` (received after caller's last read mark, or all messages if caller has never read the chat)
+- **Functions Audited**:
+  - `public.mark_conversation_read(p_conversation_id uuid)`:
+    - Unconditionally sets `last_read_at = now()` for caller's membership in the conversation where `state in ('active', 'pending')`.
+    - Safe to call repeatedly without errors (0 rows updated if user is not a member or has left).
+  - `public.get_unread_chat_count()`:
+    - Returns the count of conversations (capped at 99) where the caller is an `active` member and at least one message meets the unread criteria.
+  - `public.get_conversations(p_filter, p_page_size, p_page_offset)`:
+    - Computes `unread_count` (capped at 99) for each returned conversation using the identical message criteria.
 
 ---
 

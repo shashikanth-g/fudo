@@ -1477,6 +1477,20 @@ export interface DeleteMyStoryParams {
   p_story_id: string;
 }
 
+/**
+ * 031_read_receipts.sql Types
+ */
+
+export interface GetConversationReadsParams {
+  p_conversation_id: string;
+}
+
+export interface ConversationReadItem {
+  user_id: string;
+  last_read_at: string | null;
+}
+
+
 
 
 
