@@ -54,3 +54,6 @@ These rules must be followed across all tasks and development workflows in this 
 11. **Nested Trigger and Field Validation Rule**
     - Validation triggers must skip nested trigger calls (pg_trigger_depth() > 1) and only validate fields that changed.
 
+12. **Postgres Aggregates on UUID and Boolean**
+    - Postgres has no max() or min() for uuid or boolean: use (array_agg(col order by ...))[1] or cast to text and back.
+

@@ -1373,6 +1373,8 @@ export interface PollVoterItem {
 
 export type StoryStatus = 'active' | 'removed';
 export type StoryMediaType = 'photo' | 'video';
+export type StoryAudience = 'followers' | 'public';
+export type StoryLabel = 'special' | 'fresh' | 'offer' | 'notice';
 
 export interface StoryRow {
   id: string;
@@ -1382,6 +1384,8 @@ export interface StoryRow {
   thumbnail_url: string | null;
   caption: string | null;
   place_id: string | null;
+  audience: StoryAudience;
+  label: StoryLabel | null;
   status: StoryStatus;
   created_at: string;
   expires_at: string;
@@ -1452,6 +1456,8 @@ export interface UserStoryItem {
   expires_at: string;
   seen: boolean;
   view_count: number | null;
+  audience: StoryAudience;
+  label: StoryLabel | null;
 }
 
 export interface MarkStoryViewedParams {
@@ -1489,6 +1495,60 @@ export interface ConversationReadItem {
   user_id: string;
   last_read_at: string | null;
 }
+
+/**
+ * 032_owner_stories.sql Types
+ */
+
+export interface StoryIsVisibleParams {
+  p_author_id: string;
+  p_audience: StoryAudience | string;
+}
+
+export interface CreateOwnerStoryParams {
+  p_media_type: StoryMediaType | string;
+  p_media_url: string;
+  p_thumbnail_url?: string | null;
+  p_caption?: string | null;
+  p_place_id: string;
+  p_label: StoryLabel | string;
+}
+
+export interface GetNearbyOwnerStoriesParams {
+  p_lat: number;
+  p_lng: number;
+  p_radius_m?: number;
+  p_page_size?: number;
+}
+
+export interface NearbyOwnerStoryItem {
+  place_id: string;
+  place_name: string;
+  place_cover_url: string | null;
+  place_type: string | null;
+  owner_id: string;
+  owner_display_name: string | null;
+  story_count: number;
+  unseen_count: number;
+  has_unseen: boolean;
+  latest_story_at: string;
+  latest_label: StoryLabel | null;
+  distance_m: number;
+}
+
+export interface GetPlacesStoryStatusParams {
+  p_place_ids: string[];
+}
+
+export interface PlaceStoryStatusItem {
+  place_id: string;
+  owner_id: string;
+  story_count: number;
+  unseen_count: number;
+  has_unseen: boolean;
+  latest_story_at: string;
+}
+
 
 
 

@@ -43,6 +43,9 @@ Execute the SQL files in `supabase/migrations/` in the following numerical order
 | **29** | [`029_group_polls.sql`](./migrations/029_group_polls.sql)                         | Group polls (votes): `polls`, `poll_options`, and `poll_votes` tables with strict RLS isolation (no direct client access), `messages` kind 'poll' with `poll_id`, helper `poll_is_open`, and RPCs (`create_poll`, `vote_poll`, `close_poll`, `get_poll`, `get_poll_voters`). Enforces 2-5 places, 15m-24h duration, max 3 open polls per group, max 5 polls per day per person, clock-based and manual closing, ties as joint winners, and group-only restriction. |
 | **30** | [`030_stories.sql`](./migrations/030_stories.sql)                                 | Stories (ephemeral 24h photo & video updates): public `story-media` storage bucket (25 MB limit for photos & videos; JPEG, PNG, WebP, MP4, QuickTime), tables `public.stories` and `public.story_views` with strict RLS isolation (no direct client policies, access exclusively via SECURITY DEFINER), helper `can_view_stories_of` (follower + bidirectional unblocked check), and RPCs (`create_story`, `get_story_feed`, `get_user_stories`, `mark_story_viewed`, `get_story_viewers`, `delete_my_story`). |
 | **31** | [`031_read_receipts.sql`](./migrations/031_read_receipts.sql)                     | Read receipts & unread audit: `get_conversation_reads` RPC returning read timestamps (`last_read_at`) for other active members in a conversation (excluding pending, declined, and left members), audit confirming unified unread message rule across `mark_conversation_read`, `get_conversations`, and `get_unread_chat_count`. |
+| **32** | [`032_owner_stories.sql`](./migrations/032_owner_stories.sql)                     | Owner stories (public place stories): `audience` ('followers', 'public') and `label` ('special', 'fresh', 'offer', 'notice') on `stories`, private helper `story_is_visible` (per-story visibility), recreated `get_user_stories` (with audience and label) and `mark_story_viewed`, and RPCs (`create_owner_story`, `get_nearby_owner_stories`, `get_places_story_status`). |
+| **33** | [`033_fix_owner_stories_aggregates.sql`](./migrations/033_fix_owner_stories_aggregates.sql) | Fix PostgreSQL aggregate error: replaces invalid `max(uuid)` in `get_nearby_owner_stories` and `get_places_story_status` with deterministic `(array_agg(col order by created_at desc, story_id desc))[1]`. |
+
 
 
 
@@ -1313,6 +1316,38 @@ select public.get_unread_chat_count();
 select conversation_id, kind, title, unread_count from public.get_conversations('inbox', 20, 0);
 ```
 
+### 19. Test Owner Stories (`032_owner_stories.sql`)
+
+```sql
+-- 1. Create a public owner story for an approved place owned by the caller
+select public.create_owner_story(
+  p_media_type := 'photo',
+  p_media_url := 'https://your-project.supabase.co/storage/v1/object/public/story-media/' || auth.uid()::text || '/owner_01.jpg',
+  p_thumbnail_url := null,
+  p_caption := 'Weekend special: Ghee roast dosa with filter coffee!',
+  p_place_id := '11111111-1111-1111-1111-111111111111'::uuid,
+  p_label := 'special'
+);
+
+-- 2. Fetch nearby places with active public owner stories
+select * from public.get_nearby_owner_stories(
+  p_lat := 12.9716,
+  p_lng := 77.5946,
+  p_radius_m := 10000,
+  p_page_size := 20
+);
+
+-- 3. Batch check story status for up to 50 places
+select * from public.get_places_story_status(
+  array['11111111-1111-1111-1111-111111111111'::uuid, '22222222-2222-2222-2222-222222222222'::uuid]
+);
+
+-- 4. Fetch stories of an author (includes both followers-only if followed, and public stories)
+select story_id, place_name, audience, label, seen, created_at
+from public.get_user_stories('00000000-0000-0000-0000-000000000002'::uuid);
+```
+
+
 
 ---
 
@@ -1422,6 +1457,77 @@ All three read and unread calculation functions adhere to the exact same contrac
     - Returns the count of conversations (capped at 99) where the caller is an `active` member and at least one message meets the unread criteria.
   - `public.get_conversations(p_filter, p_page_size, p_page_offset)`:
     - Computes `unread_count` (capped at 99) for each returned conversation using the identical message criteria.
+
+---
+
+## 🏪 Owner Stories (Public Place Stories) (Migration 032)
+
+Migration `032_owner_stories.sql` introduces public place stories posted by verified food place owners:
+
+### 1. Schema Extensions
+- **`public.stories` Columns**:
+  - `audience text not null default 'followers'`: constrained by `stories_audience_check` to `'followers'` or `'public'`.
+  - `label text`: constrained by `stories_label_check` to `null` or one of `'special'`, `'fresh'`, `'offer'`, `'notice'`.
+  - Check constraint intentionally omits requirements on `place_id` or `label` so place deletion cleanly cascades to set `place_id` to null without constraint violations.
+- **Index**:
+  - `idx_stories_public_place_created` on `(place_id, created_at desc) where audience = 'public' and status = 'active'`.
+
+### 2. Visibility Model (`story_is_visible`)
+- **Per-Story Visibility**:
+  - A story is visible to caller `auth.uid()` if:
+    1. Caller is the author (`p_author_id = auth.uid()`).
+    2. Neither user has blocked the other (`not is_blocked_between(auth.uid(), p_author_id)`).
+    3. `audience = 'public'` (public stories are open to anyone not blocked).
+    4. `audience = 'followers'` and the caller follows the author (`follows` row exists).
+- **Private Helper**:
+  - `public.story_is_visible(p_author_id uuid, p_audience text)` is declared `SECURITY DEFINER`, `search_path = ''`, `stable`, and revoked from all roles (only callable internally by other definer functions).
+- **Function Updates**:
+  - `get_user_stories(p_user_id)`: evaluates visibility per story via `story_is_visible(s.user_id, s.audience)`, exposes `audience` and `label` as the last 2 output columns.
+  - `mark_story_viewed(p_story_id)`: evaluates per-story visibility before recording view.
+  - `get_story_feed()`: untouched, correctly continues to show followed authors and own stories.
+
+### 3. Owner Story Creation (`create_owner_story`)
+- **Eligibility**:
+  - Requires caller profile with `account_type = 'owner'` and `is_verified = true` (`'Only verified owners can post public stories'`).
+  - Requires valid `place_id` pointing to an approved place (`'That place is not available'`) where `owner_id = auth.uid()` (`'You can only post for your own places'`).
+  - Requires valid label from `'special'`, `'fresh'`, `'offer'`, `'notice'` (`'Choose a label'`).
+- **Media Rules**:
+  - Reuses identical media validation from `create_story` (photo vs video thumbnail rules, storage folder prefix, caption btrim and 150 char limit).
+- **Rate Limits**:
+  - Capped at **10 public owner stories per rolling 24 hours** (`'Daily owner story limit reached'`).
+  - Also enforced against the overarching limit of **20 total stories per rolling 24 hours** (`'Daily story limit reached'`).
+
+### 4. Discovery & Status RPCs
+- **`get_nearby_owner_stories(p_lat, p_lng, p_radius_m, p_page_size)`**:
+  - Finds approved places within `least(p_radius_m, 50000)` metres using `ST_DWithin`.
+  - Filters to places having at least one active, unexpired public story visible to the caller (`story_is_visible(author, 'public')`).
+  - Computes `unseen_count` (excluding caller's own stories) and `has_unseen`.
+  - Ordered by `has_unseen desc, latest_story_at desc, place_id asc`.
+  - Page size capped at 30.
+- **`get_places_story_status(p_place_ids)`**:
+  - Takes an array of up to 50 place IDs.
+  - Returns batch story indicator status (`story_count`, `unseen_count`, `has_unseen`, `latest_story_at`).
+
+---
+
+## 🔧 Owner Stories Aggregate Fix (Migration 033)
+
+Migration `033_fix_owner_stories_aggregates.sql` fixes PostgreSQL `ERROR 42883: function max(uuid) does not exist`:
+
+### 1. Root Cause
+- PostgreSQL does not provide built-in `max()` or `min()` aggregate operators for the `uuid` or `boolean` data types.
+- In `032_owner_stories.sql`, both `get_nearby_owner_stories` and `get_places_story_status` used `max(case when vps.rn = 1 then vps.user_id end)` inside the `aggregated_places` CTE, causing execution to fail with `ERROR 42883`.
+
+### 2. Solution
+- Replaces `max(case when vps.rn = 1 then vps.user_id end)` with the deterministic array slice:
+  ```sql
+  (array_agg(vps.user_id order by vps.created_at desc, vps.story_id desc))[1] as top_user_id
+  ```
+- Similarly updates `top_label` in `get_nearby_owner_stories` to:
+  ```sql
+  (array_agg(vps.label order by vps.created_at desc, vps.story_id desc))[1] as top_label
+  ```
+- All parameters, return tables, security definer settings, `search_path = ''`, access grants (`authenticated`), and validation logic are preserved identically.
 
 ---
 
