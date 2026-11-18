@@ -36,6 +36,7 @@ import { PlaceCardSkeleton } from './place-card-skeleton';
 import { PlaceMarker } from './place-marker';
 import { PriceSheet } from './price-sheet';
 import { SearchBar } from './search-bar';
+import { StoriesNearbyStrip } from '@/features/stories';
 
 type ViewMode = 'map' | 'list';
 
@@ -76,6 +77,22 @@ export function MapScreenContent() {
   // User location
   const userLocation = useUserLocation();
   const hasCenteredOnUser = useRef(false);
+
+  const userLat = userLocation?.coords?.latitude;
+  const userLng = userLocation?.coords?.longitude;
+
+  const userCoords = useMemo(() => {
+    if (userLat != null && userLng != null) {
+      return {
+        lat: userLat,
+        lng: userLng,
+      };
+    }
+    return {
+      lat: DEFAULT_MAP_CENTER.latitude,
+      lng: DEFAULT_MAP_CENTER.longitude,
+    };
+  }, [userLat, userLng]);
 
   // Wider area search key (set to current filter key when user taps Search a wider area)
   const [widerAreaFilterKey, setWiderAreaFilterKey] = useState<string | null>(null);
@@ -977,6 +994,12 @@ export function MapScreenContent() {
             keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={[styles.listContent, { padding: spacing.md }]}
+            ListHeaderComponent={
+              <StoriesNearbyStrip
+                coords={userCoords}
+                isFocused={viewMode === 'list'}
+              />
+            }
             onEndReached={() => {
               if (hasNextPage && !isFetchingNextPage) {
                 fetchNextPage();

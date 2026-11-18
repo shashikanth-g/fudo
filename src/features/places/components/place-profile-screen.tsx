@@ -35,6 +35,7 @@ import {
 import { PhotoThumbnail, PhotoViewer, useMyReview } from '@/features/reviews';
 import { SendInChatSheet, useSendInChat } from '@/features/chat';
 import { ShareSheet, useShare } from '@/features/share';
+import { PlaceStoryPill } from '@/features/stories';
 import { usePlaceDetails, usePlaceDishes, usePlaceReviews } from '../hooks';
 import { Chip } from './chip';
 import { PlaceProfileSkeleton } from './place-profile-skeleton';
@@ -633,6 +634,11 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
             ) : null}
           </View>
 
+          {/* Place Story Pill (Active Public Stories) */}
+          <View style={{ marginTop: spacing.xs, marginBottom: spacing.xs }}>
+            <PlaceStoryPill placeId={place.id} placeName={place.name} />
+          </View>
+
           {/* Rating Row */}
           <View style={[styles.ratingRow, { marginTop: spacing.xs, marginBottom: spacing.sm }]}>
             {hasRating ? (
@@ -786,6 +792,41 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
               </Text>
             </TouchableOpacity>
           </View>
+
+          {/* Owner Story Action: Post today's special */}
+          {place.is_mine ? (
+            <TouchableOpacity
+              onPress={() => router.push(`/story/create?placeId=${place.id}` as never)}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel={strings.stories.owner.postTodaysSpecial}
+              style={{
+                backgroundColor: colors.primary,
+                borderRadius: radius.md,
+                paddingVertical: spacing.md,
+                marginBottom: spacing.sm,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              <Ionicons
+                name="sparkles"
+                size={18}
+                color="#FFFFFF"
+                style={{ marginRight: spacing.xs }}
+              />
+              <Text
+                style={{
+                  color: '#FFFFFF',
+                  fontFamily: typography.fontFamily.bold,
+                  fontSize: typography.sizes.base,
+                }}
+              >
+                {strings.stories.owner.postTodaysSpecial}
+              </Text>
+            </TouchableOpacity>
+          ) : null}
 
           {/* Edit Place Action Button for Place Owner */}
           {place.is_mine ? (

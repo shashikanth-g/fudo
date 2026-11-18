@@ -6,7 +6,9 @@ import {
   Animated,
   AppState,
   Dimensions,
+  Linking,
   PanResponder,
+  Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -22,6 +24,7 @@ import { Avatar } from '@/components';
 import { STORY_MEDIA_CONFIG, strings } from '@/config';
 import { useSession } from '@/features/auth';
 import { formatTimeAgo } from '@/features/engagement/utils/format-time-ago';
+import { getPlaceDetails } from '@/features/places/api';
 import { useTheme } from '@/theme';
 import {
   useDeleteStory,
@@ -33,6 +36,7 @@ import {
   getPrevStoryUserId,
 } from '../store/story-feed-store';
 import { UserStoryItem } from '../types';
+import { StoryLabelChip } from './story-label-chip';
 import { StoryProgressBar } from './story-progress-bar';
 import { ViewersSheet } from './viewers-sheet';
 
@@ -103,11 +107,13 @@ const StoryVideoItem = memo(function StoryVideoItem({
 
 export interface StoryViewerProps {
   userId: string;
+  placeId?: string;
   isScreenFocused?: boolean;
 }
 
 export const StoryViewer = memo(function StoryViewer({
   userId,
+  placeId,
   isScreenFocused = true,
 }: StoryViewerProps) {
   const router = useRouter();
@@ -137,12 +143,18 @@ export const StoryViewer = memo(function StoryViewer({
 
   // Fetch stories of target user
   const {
-    data: stories = [],
+    data: rawStories = [],
     isLoading,
     isError,
     error,
     refetch,
   } = useUserStories(userId);
+
+  // Filter client-side by placeId when provided
+  const stories = useMemo(() => {
+    if (!placeId) return rawStories;
+    return rawStories.filter(s => s.place_id === placeId);
+  }, [rawStories, placeId]);
 
   const [currentIndex, setCurrentIndex] = useState(0);
   const [videoDurationMs, setVideoDurationMs] = useState<number | null>(null);
@@ -151,6 +163,7 @@ export const StoryViewer = memo(function StoryViewer({
   const [isMuted, setIsMuted] = useState(true);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isViewersOpen, setIsViewersOpen] = useState(false);
+  const [isNavigating, setIsNavigating] = useState(false);
 
   const dragY = useRef(new Animated.Value(0)).current;
   const fadeAnim = useRef(new Animated.Value(1)).current;
@@ -228,32 +241,81 @@ export const StoryViewer = memo(function StoryViewer({
       setVideoDurationMs(null);
       setCurrentIndex(prev => prev + 1);
     } else {
-      // Reached the end of current user's stories: move to next user in feed
-      const nextUserId = getNextStoryUserId(userId);
-      if (nextUserId) {
-        router.replace(`/story/${nextUserId}` as Href);
-      } else {
+      if (placeId) {
+        // When viewing for a place, do NOT chain to next person - close instead
         handleDismissViewer();
+      } else {
+        // Reached the end of current user's stories: move to next user in feed
+        const nextUserId = getNextStoryUserId(userId);
+        if (nextUserId) {
+          router.replace(`/story/${nextUserId}` as Href);
+        } else {
+          handleDismissViewer();
+        }
       }
     }
-  }, [currentIndex, stories.length, userId, router, handleDismissViewer]);
+  }, [currentIndex, stories.length, placeId, userId, router, handleDismissViewer]);
 
   const handlePrevious = useCallback(() => {
     if (currentIndex > 0) {
       setVideoDurationMs(null);
       setCurrentIndex(prev => prev - 1);
     } else {
-      // At the first story: check if previous user exists in feed
-      const prevUserId = getPrevStoryUserId(userId);
-      if (prevUserId) {
-        router.replace(`/story/${prevUserId}` as Href);
-      } else {
-        // Restart current story progress
+      if (placeId) {
+        // When viewing for a place, restart from current author's first story
         setVideoDurationMs(null);
         setCurrentIndex(0);
+      } else {
+        // At the first story: check if previous user exists in feed
+        const prevUserId = getPrevStoryUserId(userId);
+        if (prevUserId) {
+          router.replace(`/story/${prevUserId}` as Href);
+        } else {
+          // Restart current story progress
+          setVideoDurationMs(null);
+          setCurrentIndex(0);
+        }
       }
     }
-  }, [currentIndex, userId, router]);
+  }, [currentIndex, placeId, userId, router]);
+
+  // Place action: Visit place profile
+  const handleVisitPlace = useCallback(() => {
+    if (!currentStory?.place_id) return;
+    setIsHolding(true);
+    router.push(`/place/${currentStory.place_id}` as Href);
+  }, [currentStory?.place_id, router]);
+
+  // Place action: Directions
+  const handleDirections = useCallback(async () => {
+    if (!currentStory?.place_id) return;
+    setIsHolding(true);
+    setIsNavigating(true);
+    try {
+      const placeDetails = await getPlaceDetails(currentStory.place_id);
+      if (!placeDetails || placeDetails.place_lat == null || placeDetails.place_lng == null) {
+        Alert.alert(strings.common.error, strings.stories.owner.directionsError);
+        return;
+      }
+      const lat = placeDetails.place_lat;
+      const lng = placeDetails.place_lng;
+      const appleUrl = `http://maps.apple.com/?daddr=${lat},${lng}&dirflg=d`;
+      const googleUrl = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`;
+      const url = Platform.OS === 'ios' ? appleUrl : googleUrl;
+
+      const supported = await Linking.canOpenURL(url);
+      if (supported) {
+        await Linking.openURL(url);
+      } else {
+        await Linking.openURL(googleUrl);
+      }
+    } catch {
+      Alert.alert(strings.common.error, strings.stories.owner.directionsError);
+    } finally {
+      setIsNavigating(false);
+      setIsHolding(false);
+    }
+  }, [currentStory?.place_id]);
 
   // Pause determination
   const isPaused =
@@ -261,6 +323,7 @@ export const StoryViewer = memo(function StoryViewer({
     isBuffering ||
     isMenuOpen ||
     isViewersOpen ||
+    isNavigating ||
     !isScreenFocused ||
     !appActive;
 
@@ -533,23 +596,30 @@ export const StoryViewer = memo(function StoryViewer({
             <View style={styles.headerAuthor}>
               <Avatar
                 url={null}
-                name={isMe ? strings.stories.bar.yourStory : 'User'}
+                name={isMe ? strings.stories.bar.yourStory : (currentStory.place_name || 'Story')}
                 size={34}
               />
               <View style={styles.authorTextCol}>
-                <Text
-                  numberOfLines={1}
-                  style={[
-                    styles.authorName,
-                    {
-                      color: colors.storyTextOnMedia,
-                      fontFamily: typography.fontFamily.bold,
-                      fontSize: typography.sizes.sm,
-                    },
-                  ]}
-                >
-                  {isMe ? strings.stories.bar.yourStory : 'Story'}
-                </Text>
+                <View style={styles.authorTitleRow}>
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.authorName,
+                      {
+                        color: colors.storyTextOnMedia,
+                        fontFamily: typography.fontFamily.bold,
+                        fontSize: typography.sizes.sm,
+                      },
+                    ]}
+                  >
+                    {isMe ? strings.stories.bar.yourStory : (currentStory.place_name || 'Story')}
+                  </Text>
+                  {Boolean(currentStory.label) && (
+                    <View style={{ marginLeft: 6 }}>
+                      <StoryLabelChip label={currentStory.label!} size="sm" />
+                    </View>
+                  )}
+                </View>
                 {Boolean(relativeTime) && (
                   <Text
                     style={[
@@ -649,7 +719,7 @@ export const StoryViewer = memo(function StoryViewer({
           </View>
         </View>
 
-        {/* Bottom Bar: Caption Scrim and Viewers Button */}
+        {/* Bottom Bar: Place Action Row, Caption Scrim and Viewers Button */}
         <View
           style={[
             styles.bottomOverlay,
@@ -659,6 +729,72 @@ export const StoryViewer = memo(function StoryViewer({
           ]}
           pointerEvents="box-none"
         >
+          {/* Action Row for stories that have a place_id */}
+          {Boolean(currentStory.place_id) && (
+            <View style={styles.placeActionRow} pointerEvents="box-none">
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={handleVisitPlace}
+                accessibilityRole="button"
+                accessibilityLabel={strings.stories.owner.visitButton}
+                style={[
+                  styles.visitBtn,
+                  {
+                    backgroundColor: colors.primary,
+                    borderRadius: radius.full,
+                  },
+                ]}
+              >
+                <Ionicons name="storefront-outline" size={14} color="#FFFFFF" style={{ marginRight: 6 }} />
+                <Text
+                  style={[
+                    styles.visitBtnText,
+                    {
+                      color: '#FFFFFF',
+                      fontFamily: typography.fontFamily.bold,
+                      fontSize: typography.sizes.xs,
+                    },
+                  ]}
+                >
+                  {strings.stories.owner.visitButton}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={handleDirections}
+                disabled={isNavigating}
+                accessibilityRole="button"
+                accessibilityLabel={strings.stories.owner.directionsButton}
+                style={[
+                  styles.directionsBtn,
+                  {
+                    backgroundColor: colors.storyScrim,
+                    borderRadius: radius.full,
+                  },
+                ]}
+              >
+                {isNavigating ? (
+                  <ActivityIndicator size="small" color="#FFFFFF" style={{ marginRight: 6 }} />
+                ) : (
+                  <Ionicons name="navigate-outline" size={14} color="#FFFFFF" style={{ marginRight: 6 }} />
+                )}
+                <Text
+                  style={[
+                    styles.directionsBtnText,
+                    {
+                      color: colors.storyTextOnMedia,
+                      fontFamily: typography.fontFamily.semiBold,
+                      fontSize: typography.sizes.xs,
+                    },
+                  ]}
+                >
+                  {strings.stories.owner.directionsButton}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
           {Boolean(currentStory.caption) && (
             <View
               style={[
@@ -822,6 +958,30 @@ const styles = StyleSheet.create({
     maxWidth: '92%',
     marginBottom: 10,
   },
+  authorTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  placeActionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 12,
+  },
+  visitBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+  },
+  visitBtnText: {},
+  directionsBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 14,
+    paddingVertical: 7,
+  },
+  directionsBtnText: {},
   captionText: {
     textAlign: 'center',
   },

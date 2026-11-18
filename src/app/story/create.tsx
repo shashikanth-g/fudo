@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useState } from 'react';
+import React, { memo, useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -9,6 +9,7 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   TouchableOpacity,
@@ -18,15 +19,19 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as ImagePicker from 'expo-image-picker';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Ionicons } from '@expo/vector-icons';
-import { STORY_MEDIA_CONFIG, strings } from '@/config';
-import { useSession } from '@/features/auth';
+import { STORY_LABELS, STORY_MEDIA_CONFIG, strings } from '@/config';
+import { useProfile, useSession } from '@/features/auth';
+import { useMyOwnedPlaces } from '@/features/owner';
 import { PlacePicker, SelectedPlace } from '@/features/posts/components/place-picker';
 import {
+  StoryLabelChip,
+  useCreateOwnerStory,
   useCreateStory,
-} from '@/features/stories/hooks';
+} from '@/features/stories';
+import { StoryLabel } from '@/features/stories/types';
 import {
   deleteStoryFiles,
   makeVideoThumbnail,
@@ -56,10 +61,24 @@ function StoryVideoPreview({ uri }: { uri: string }) {
 
 export default memo(function CreateStoryScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ placeId?: string }>();
+  const routePlaceId = params.placeId;
+
   const insets = useSafeAreaInsets();
   const { colors, typography, spacing, radius } = useTheme();
   const { user } = useSession();
   const userId = user?.id;
+
+  const { data: profile } = useProfile();
+  const isOwner = profile?.account_type === 'owner';
+  const isVerifiedOwner = isOwner && profile?.is_verified === true;
+
+  const { data: ownedPlaces = [] } = useMyOwnedPlaces();
+  const approvedPlaces = useMemo(
+    () => (ownedPlaces || []).filter(p => p.status === 'approved'),
+    [ownedPlaces]
+  );
+  const hasApprovedPlaces = approvedPlaces.length > 0;
 
   const [mode, setMode] = useState<'photo' | 'video'>('photo');
   const [mediaUri, setMediaUri] = useState<string | null>(null);
@@ -68,15 +87,34 @@ export default memo(function CreateStoryScreen() {
   const [selectedPlace, setSelectedPlace] = useState<SelectedPlace | null>(null);
   const [isPlaceModalOpen, setIsPlaceModalOpen] = useState(false);
 
+  // Owner public story options
+  const [isPublic, setIsPublic] = useState<boolean>(Boolean(routePlaceId));
+  const [chosenOwnerPlaceId, setChosenOwnerPlaceId] = useState<string | null>(null);
+  const [selectedLabel, setSelectedLabel] = useState<StoryLabel | null>('special');
+
+  // Derive the active selected place ID: explicit tap > route param > preselect only approved place
+  const selectedOwnerPlaceId = useMemo(() => {
+    if (chosenOwnerPlaceId) return chosenOwnerPlaceId;
+    if (routePlaceId) return routePlaceId;
+    if (approvedPlaces.length === 1) return approvedPlaces[0].id;
+    return null;
+  }, [chosenOwnerPlaceId, routePlaceId, approvedPlaces]);
+
   // Uploading & progress state
   const [isUploading, setIsUploading] = useState(false);
   const [uploadStatusText, setUploadStatusText] = useState<string>('');
 
   const createStoryMutation = useCreateStory();
+  const createOwnerStoryMutation = useCreateOwnerStory();
 
   // Navigation guard with discard confirmation
   const handleBack = useCallback(() => {
-    if (mediaUri || caption.trim().length > 0 || selectedPlace) {
+    if (
+      mediaUri ||
+      caption.trim().length > 0 ||
+      selectedPlace ||
+      (isPublic && selectedOwnerPlaceId)
+    ) {
       Alert.alert(
         strings.stories.create.discardTitle,
         strings.stories.create.discardMessage,
@@ -102,7 +140,7 @@ export default memo(function CreateStoryScreen() {
         router.replace('/(tabs)/chat');
       }
     }
-  }, [mediaUri, caption, selectedPlace, router]);
+  }, [mediaUri, caption, selectedPlace, isPublic, selectedOwnerPlaceId, router]);
 
   // Permissions handling
   const requestLibraryPermission = useCallback(async (): Promise<boolean> => {
@@ -276,6 +314,17 @@ export default memo(function CreateStoryScreen() {
       return;
     }
 
+    if (isPublic) {
+      if (!selectedOwnerPlaceId) {
+        Alert.alert(strings.common.error, strings.stories.errors.chooseOneOfYourPlaces);
+        return;
+      }
+      if (!selectedLabel) {
+        Alert.alert(strings.common.error, strings.stories.errors.chooseLabel);
+        return;
+      }
+    }
+
     let uploadedMediaUrl: string | null = null;
     let uploadedThumbnailUrl: string | null = null;
 
@@ -325,13 +374,24 @@ export default memo(function CreateStoryScreen() {
       setUploadStatusText(strings.stories.create.sharing);
 
       // Create story on server
-      await createStoryMutation.mutateAsync({
-        mediaType: mode,
-        mediaUrl: uploadedMediaUrl,
-        thumbnailUrl: uploadedThumbnailUrl,
-        caption: caption.trim() || null,
-        placeId: selectedPlace?.id ?? null,
-      });
+      if (isPublic && selectedOwnerPlaceId && selectedLabel) {
+        await createOwnerStoryMutation.mutateAsync({
+          mediaType: mode,
+          mediaUrl: uploadedMediaUrl,
+          thumbnailUrl: uploadedThumbnailUrl,
+          caption: caption.trim() || null,
+          placeId: selectedOwnerPlaceId,
+          label: selectedLabel,
+        });
+      } else {
+        await createStoryMutation.mutateAsync({
+          mediaType: mode,
+          mediaUrl: uploadedMediaUrl,
+          thumbnailUrl: uploadedThumbnailUrl,
+          caption: caption.trim() || null,
+          placeId: selectedPlace?.id ?? null,
+        });
+      }
 
       setIsUploading(false);
 
@@ -358,10 +418,14 @@ export default memo(function CreateStoryScreen() {
   }, [
     userId,
     mediaUri,
+    isPublic,
+    selectedOwnerPlaceId,
+    selectedLabel,
     mode,
     videoMimeType,
     caption,
     selectedPlace,
+    createOwnerStoryMutation,
     createStoryMutation,
     router,
   ]);
@@ -668,93 +732,302 @@ export default memo(function CreateStoryScreen() {
               )}
             </View>
 
-            {/* Place Tagging */}
-            {selectedPlace ? (
-              <View
-                style={[
-                  styles.placeChipRow,
-                  {
-                    backgroundColor: colors.surfaceSubtle,
-                    borderColor: colors.border,
-                    borderRadius: radius.full,
-                    paddingHorizontal: spacing.md,
-                    paddingVertical: spacing.xs + 2,
-                    marginBottom: spacing.lg,
-                  },
-                ]}
-              >
+            {/* Owner Section: Share publicly for your place */}
+            {isOwner && !isVerifiedOwner && (
+              <View style={[styles.notVerifiedBox, { marginBottom: spacing.md }]}>
                 <Ionicons
-                  name="location-sharp"
+                  name="information-circle-outline"
                   size={16}
-                  color={colors.primary}
+                  color={colors.textMuted}
                   style={{ marginRight: spacing.xs }}
                 />
                 <Text
-                  numberOfLines={1}
                   style={[
-                    styles.placeChipText,
+                    styles.notVerifiedText,
                     {
-                      color: colors.text,
-                      fontFamily: typography.fontFamily.semiBold,
-                      fontSize: typography.sizes.sm,
+                      color: colors.textMuted,
+                      fontFamily: typography.fontFamily.regular,
+                      fontSize: typography.sizes.xs,
                       flex: 1,
                     },
                   ]}
                 >
-                  {selectedPlace.name}
+                  {strings.stories.owner.notVerifiedNote}
                 </Text>
-
-                <TouchableOpacity
-                  activeOpacity={0.7}
-                  onPress={() => setSelectedPlace(null)}
-                  disabled={isUploading}
-                  accessibilityRole="button"
-                  accessibilityLabel={strings.stories.create.removePlace}
-                  style={styles.removePlaceBtn}
-                >
-                  <Ionicons name="close-circle" size={18} color={colors.textMuted} />
-                </TouchableOpacity>
               </View>
-            ) : (
-              <TouchableOpacity
-                activeOpacity={0.7}
-                onPress={() => setIsPlaceModalOpen(true)}
-                disabled={isUploading}
-                accessibilityRole="button"
-                accessibilityLabel={strings.stories.create.tagPlace}
+            )}
+
+            {isVerifiedOwner && hasApprovedPlaces && (
+              <View
                 style={[
-                  styles.tagPlaceRow,
+                  styles.ownerCard,
                   {
                     backgroundColor: colors.surface,
                     borderColor: colors.border,
                     borderRadius: radius.md,
-                    paddingHorizontal: spacing.md,
-                    paddingVertical: spacing.sm + 4,
-                    marginBottom: spacing.lg,
+                    padding: spacing.md,
+                    marginBottom: spacing.md,
                   },
                 ]}
               >
-                <Ionicons
-                  name="location-outline"
-                  size={20}
-                  color={colors.primary}
-                  style={{ marginRight: spacing.sm }}
-                />
-                <Text
+                {/* Switch row */}
+                <View style={styles.switchRow}>
+                  <View style={{ flex: 1, marginRight: spacing.sm }}>
+                    <Text
+                      style={[
+                        styles.ownerCardTitle,
+                        {
+                          color: colors.text,
+                          fontFamily: typography.fontFamily.semiBold,
+                          fontSize: typography.sizes.sm,
+                        },
+                      ]}
+                    >
+                      {strings.stories.owner.sharePubliclyToggle}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.ownerCardHelper,
+                        {
+                          color: colors.textMuted,
+                          fontFamily: typography.fontFamily.regular,
+                          fontSize: typography.sizes.xs,
+                          marginTop: 2,
+                        },
+                      ]}
+                    >
+                      {isPublic
+                        ? strings.stories.owner.sharePubliclyHelper
+                        : strings.stories.owner.followersOnlyHelper}
+                    </Text>
+                  </View>
+                  <Switch
+                    value={isPublic}
+                    onValueChange={setIsPublic}
+                    disabled={isUploading}
+                    trackColor={{ true: colors.primary, false: colors.border }}
+                    thumbColor={Platform.OS === 'android' ? '#FFFFFF' : undefined}
+                  />
+                </View>
+
+                {/* Expanded Owner Options when switch is ON */}
+                {isPublic && (
+                  <View style={{ marginTop: spacing.md }}>
+                    {/* Required Place Selector */}
+                    <Text
+                      style={[
+                        styles.selectorLabel,
+                        {
+                          color: colors.textMuted,
+                          fontFamily: typography.fontFamily.medium,
+                          fontSize: typography.sizes.xs,
+                          marginBottom: spacing.xs,
+                        },
+                      ]}
+                    >
+                      {strings.stories.owner.selectPlacePrompt}
+                    </Text>
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={{ gap: spacing.xs, paddingBottom: spacing.xs }}
+                    >
+                      {approvedPlaces.map(p => {
+                        const isSelected = selectedOwnerPlaceId === p.id;
+                        return (
+                          <TouchableOpacity
+                            key={p.id}
+                            activeOpacity={0.7}
+                            onPress={() => setChosenOwnerPlaceId(p.id)}
+                            disabled={isUploading}
+                            accessibilityRole="radio"
+                            accessibilityState={{ selected: isSelected }}
+                            accessibilityLabel={p.name}
+                            style={[
+                              styles.placeOption,
+                              {
+                                backgroundColor: isSelected ? colors.primaryMuted : colors.surfaceSubtle,
+                                borderColor: isSelected ? colors.primary : colors.border,
+                                borderRadius: radius.md,
+                                borderWidth: isSelected ? 1.5 : 1,
+                                paddingHorizontal: spacing.sm,
+                                paddingVertical: spacing.xs + 2,
+                              },
+                            ]}
+                          >
+                            {p.cover_url ? (
+                              <Image
+                                source={{ uri: p.cover_url }}
+                                style={[styles.placeOptionCover, { borderRadius: radius.sm / 2 }]}
+                                contentFit="cover"
+                              />
+                            ) : (
+                              <View
+                                style={[
+                                  styles.placeOptionCover,
+                                  {
+                                    backgroundColor: colors.border,
+                                    borderRadius: radius.sm / 2,
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                  },
+                                ]}
+                              >
+                                <Ionicons name="restaurant-outline" size={14} color={colors.textMuted} />
+                              </View>
+                            )}
+                            <Text
+                              numberOfLines={1}
+                              style={[
+                                styles.placeOptionText,
+                                {
+                                  color: isSelected ? colors.primary : colors.text,
+                                  fontFamily: isSelected
+                                    ? typography.fontFamily.semiBold
+                                    : typography.fontFamily.medium,
+                                  fontSize: typography.sizes.xs,
+                                  maxWidth: 140,
+                                },
+                              ]}
+                            >
+                              {p.name}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </ScrollView>
+
+                    {/* Required Label Chips */}
+                    <Text
+                      style={[
+                        styles.selectorLabel,
+                        {
+                          color: colors.textMuted,
+                          fontFamily: typography.fontFamily.medium,
+                          fontSize: typography.sizes.xs,
+                          marginTop: spacing.sm,
+                          marginBottom: spacing.xs,
+                        },
+                      ]}
+                    >
+                      {strings.stories.owner.selectLabelPrompt}
+                    </Text>
+                    <View style={styles.labelsRow}>
+                      {STORY_LABELS.map(lbl => {
+                        const isSelected = selectedLabel === lbl;
+                        return (
+                          <TouchableOpacity
+                            key={lbl}
+                            activeOpacity={0.7}
+                            onPress={() => setSelectedLabel(lbl)}
+                            disabled={isUploading}
+                            accessibilityRole="radio"
+                            accessibilityState={{ selected: isSelected }}
+                            accessibilityLabel={strings.stories.owner.labels[lbl]}
+                            style={{
+                              opacity: isSelected ? 1 : 0.6,
+                              transform: [{ scale: isSelected ? 1.02 : 1 }],
+                            }}
+                          >
+                            <StoryLabelChip label={lbl} size="md" />
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  </View>
+                )}
+              </View>
+            )}
+
+            {/* Place Tagging (only for regular user stories when switch is OFF) */}
+            {!isPublic && (
+              selectedPlace ? (
+                <View
                   style={[
-                    styles.tagPlaceText,
+                    styles.placeChipRow,
                     {
-                      color: colors.text,
-                      fontFamily: typography.fontFamily.medium,
-                      fontSize: typography.sizes.sm,
-                      flex: 1,
+                      backgroundColor: colors.surfaceSubtle,
+                      borderColor: colors.border,
+                      borderRadius: radius.full,
+                      paddingHorizontal: spacing.md,
+                      paddingVertical: spacing.xs + 2,
+                      marginBottom: spacing.lg,
                     },
                   ]}
                 >
-                  {strings.stories.create.tagPlace}
-                </Text>
-                <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-              </TouchableOpacity>
+                  <Ionicons
+                    name="location-sharp"
+                    size={16}
+                    color={colors.primary}
+                    style={{ marginRight: spacing.xs }}
+                  />
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.placeChipText,
+                      {
+                        color: colors.text,
+                        fontFamily: typography.fontFamily.semiBold,
+                        fontSize: typography.sizes.sm,
+                        flex: 1,
+                      },
+                    ]}
+                  >
+                    {selectedPlace.name}
+                  </Text>
+
+                  <TouchableOpacity
+                    activeOpacity={0.7}
+                    onPress={() => setSelectedPlace(null)}
+                    disabled={isUploading}
+                    accessibilityRole="button"
+                    accessibilityLabel={strings.stories.create.removePlace}
+                    style={styles.removePlaceBtn}
+                  >
+                    <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <TouchableOpacity
+                  activeOpacity={0.7}
+                  onPress={() => setIsPlaceModalOpen(true)}
+                  disabled={isUploading}
+                  accessibilityRole="button"
+                  accessibilityLabel={strings.stories.create.tagPlace}
+                  style={[
+                    styles.tagPlaceRow,
+                    {
+                      backgroundColor: colors.surface,
+                      borderColor: colors.border,
+                      borderRadius: radius.md,
+                      paddingHorizontal: spacing.md,
+                      paddingVertical: spacing.sm + 4,
+                      marginBottom: spacing.lg,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name="location-outline"
+                    size={20}
+                    color={colors.primary}
+                    style={{ marginRight: spacing.sm }}
+                  />
+                  <Text
+                    style={[
+                      styles.tagPlaceText,
+                      {
+                        color: colors.text,
+                        fontFamily: typography.fontFamily.medium,
+                        fontSize: typography.sizes.sm,
+                        flex: 1,
+                      },
+                    ]}
+                  >
+                    {strings.stories.create.tagPlace}
+                  </Text>
+                  <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+                </TouchableOpacity>
+              )
             )}
 
             {/* Primary Share Button */}
@@ -763,7 +1036,11 @@ export default memo(function CreateStoryScreen() {
               onPress={handleShareStory}
               disabled={isUploading}
               accessibilityRole="button"
-              accessibilityLabel={strings.stories.create.shareAction}
+              accessibilityLabel={
+                isPublic
+                  ? strings.stories.owner.sharePubliclyButton
+                  : strings.stories.create.shareAction
+              }
               style={[
                 styles.shareButton,
                 {
@@ -771,6 +1048,7 @@ export default memo(function CreateStoryScreen() {
                   borderRadius: radius.full,
                   paddingVertical: spacing.md,
                   opacity: isUploading ? 0.8 : 1,
+                  marginTop: isPublic ? spacing.sm : 0,
                 },
               ]}
             >
@@ -799,7 +1077,9 @@ export default memo(function CreateStoryScreen() {
                     },
                   ]}
                 >
-                  {strings.stories.create.shareAction}
+                  {isPublic
+                    ? strings.stories.owner.sharePubliclyButton
+                    : strings.stories.create.shareAction}
                 </Text>
               )}
             </TouchableOpacity>
@@ -966,5 +1246,36 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  notVerifiedBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  notVerifiedText: {},
+  ownerCard: {
+    borderWidth: 1,
+  },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  ownerCardTitle: {},
+  ownerCardHelper: {},
+  selectorLabel: {},
+  placeOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  placeOptionCover: {
+    width: 22,
+    height: 22,
+  },
+  placeOptionText: {},
+  labelsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
   },
 });

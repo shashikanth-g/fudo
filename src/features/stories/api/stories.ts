@@ -1,13 +1,19 @@
 import { strings } from '@/config';
 import { supabase } from '@/lib/supabase';
 import {
+  CreateOwnerStoryParams,
   CreateStoryParams,
   DeleteMyStoryParams,
+  GetNearbyOwnerStoriesParams,
+  GetPlacesStoryStatusParams,
   GetStoryFeedParams,
   GetStoryViewersParams,
   GetUserStoriesParams,
   MarkStoryViewedParams,
+  NearbyOwnerStoryItem,
+  PlaceStoryStatusItem,
   StoryFeedItem,
+  StoryLabel,
   StoryMediaType,
   StoryViewerItem,
   UserStoryItem,
@@ -37,8 +43,32 @@ export function mapStoryErrorMessage(error: unknown): string {
     return strings.stories.errors.offline;
   }
 
+  if (lower.includes('only verified owners can post public stories')) {
+    return strings.stories.errors.onlyVerifiedOwnersCanPost;
+  }
+
+  if (lower.includes('you can only post for your own places')) {
+    return strings.stories.errors.onlyPostForOwnPlaces;
+  }
+
+  if (lower.includes('choose one of your places')) {
+    return strings.stories.errors.chooseOneOfYourPlaces;
+  }
+
+  if (lower.includes('choose a label')) {
+    return strings.stories.errors.chooseLabel;
+  }
+
+  if (lower.includes('daily owner story limit reached')) {
+    return strings.stories.errors.dailyOwnerLimitReached;
+  }
+
   if (lower.includes('daily story limit reached')) {
     return strings.stories.errors.dailyLimitReached;
+  }
+
+  if (lower.includes('location required')) {
+    return strings.stories.errors.locationRequired;
   }
 
   if (lower.includes('story media must be uploaded through fudo')) {
@@ -177,6 +207,88 @@ export async function createStory(payload: CreateStoryPayload): Promise<string> 
   }
 
   return data as string;
+}
+
+export interface CreateOwnerStoryPayload {
+  mediaType: StoryMediaType | string;
+  mediaUrl: string;
+  thumbnailUrl?: string | null;
+  caption?: string | null;
+  placeId: string;
+  label: StoryLabel | string;
+}
+
+/**
+ * Creates a new public owner story for a place. Returns the created story UUID.
+ */
+export async function createOwnerStory(payload: CreateOwnerStoryPayload): Promise<string> {
+  const params: CreateOwnerStoryParams = {
+    p_media_type: payload.mediaType,
+    p_media_url: payload.mediaUrl,
+    p_thumbnail_url: payload.thumbnailUrl ?? null,
+    p_caption: payload.caption ?? null,
+    p_place_id: payload.placeId,
+    p_label: payload.label,
+  };
+
+  const { data, error } = await supabase.rpc('create_owner_story', params);
+
+  if (error) {
+    throw new Error(mapStoryErrorMessage(error));
+  }
+
+  return data as string;
+}
+
+export interface GetNearbyOwnerStoriesArgs {
+  lat: number;
+  lng: number;
+  radiusM?: number;
+}
+
+/**
+ * Fetches approved places within radius having active public owner stories.
+ */
+export async function getNearbyOwnerStories(
+  args: GetNearbyOwnerStoriesArgs
+): Promise<NearbyOwnerStoryItem[]> {
+  const params: GetNearbyOwnerStoriesParams = {
+    p_lat: args.lat,
+    p_lng: args.lng,
+    p_radius_m: args.radiusM ?? 10000,
+    p_page_size: 20,
+  };
+
+  const { data, error } = await supabase.rpc('get_nearby_owner_stories', params);
+
+  if (error) {
+    throw new Error(mapStoryErrorMessage(error));
+  }
+
+  return (data as NearbyOwnerStoryItem[]) || [];
+}
+
+/**
+ * Fetches story indicator status for places in batch (up to 50 places).
+ */
+export async function getPlacesStoryStatus(
+  placeIds: string[]
+): Promise<PlaceStoryStatusItem[]> {
+  if (!placeIds || placeIds.length === 0) {
+    return [];
+  }
+
+  const params: GetPlacesStoryStatusParams = {
+    p_place_ids: placeIds.slice(0, 50),
+  };
+
+  const { data, error } = await supabase.rpc('get_places_story_status', params);
+
+  if (error) {
+    throw new Error(mapStoryErrorMessage(error));
+  }
+
+  return (data as PlaceStoryStatusItem[]) || [];
 }
 
 /**

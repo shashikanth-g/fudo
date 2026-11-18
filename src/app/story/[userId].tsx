@@ -4,8 +4,9 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { StoryViewer } from '@/features/stories';
 
 export default memo(function StoryViewerRoute() {
-  const params = useLocalSearchParams<{ userId: string }>();
+  const params = useLocalSearchParams<{ userId: string; placeId?: string }>();
   const userId = params.userId;
+  const placeId = params.placeId;
 
   const [isFocused, setIsFocused] = useState(true);
 
@@ -24,7 +25,7 @@ export default memo(function StoryViewerRoute() {
 
   return (
     <View style={styles.container}>
-      <StoryViewer userId={userId} isScreenFocused={isFocused} />
+      <StoryViewer userId={userId} placeId={placeId} isScreenFocused={isFocused} />
     </View>
   );
 });

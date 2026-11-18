@@ -218,6 +218,12 @@ export function AddPlaceScreen() {
     }
   };
 
+  // Step 3: Hours change handler
+  const handleHoursChange = useCallback((newTimings: PlaceTimings) => {
+    setTimings(prev => (JSON.stringify(prev) === JSON.stringify(newTimings) ? prev : newTimings));
+    setSkipHours(prev => (prev ? false : prev));
+  }, []);
+
   // Image Picking
   const handlePickLibrary = async () => {
     const uris = await pickImages(1);
@@ -754,10 +760,7 @@ export function AddPlaceScreen() {
           <HoursEditor
             initialTimings={timings}
             showSaveButton={false}
-            onChange={(newTimings) => {
-              setTimings(newTimings);
-              setSkipHours(false);
-            }}
+            onChange={handleHoursChange}
           />
 
           <Text

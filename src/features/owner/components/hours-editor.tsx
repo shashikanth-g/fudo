@@ -1,4 +1,4 @@
-import React, { memo, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -138,6 +138,11 @@ function parseInitialTimings(timings: PlaceTimings | null | undefined): {
   return { open, close, days: days.length > 0 ? days : [...ALL_DAYS] };
 }
 
+function serializeTimings(open: string, close: string, days: (DayAbbr | string)[]): string {
+  const sortedDays = [...days].sort();
+  return JSON.stringify({ open, close, days: sortedDays });
+}
+
 export const HoursEditor = memo(function HoursEditor({
   initialTimings,
   onSave,
@@ -155,16 +160,57 @@ export const HoursEditor = memo(function HoursEditor({
 
   const [pickerMode, setPickerMode] = useState<'open' | 'close' | null>(null);
 
-  // Notify parent of changes
-  React.useEffect(() => {
-    if (activeDays.length > 0) {
-      onChange?.({
-        open: openTime,
-        close: closeTime,
-        days: activeDays.length === 7 ? ['Everyday'] : activeDays,
-      });
+  // Keep latest onChange in a ref (updated inside an effect, not during render, for React Compiler)
+  const onChangeRef = useRef(onChange);
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  });
+
+  // Keep last serialized value sent to parent, initialized with initial parsed value so it never fires on mount
+  const lastSentRef = useRef<string>(
+    serializeTimings(parsed.open, parsed.close, parsed.days.length === 7 ? ['Everyday'] : parsed.days)
+  );
+
+  // Sync if initialTimings changes externally from parent
+  const prevParsedRef = useRef(parsed);
+  useEffect(() => {
+    const prevSerialized = serializeTimings(
+      prevParsedRef.current.open,
+      prevParsedRef.current.close,
+      prevParsedRef.current.days.length === 7 ? ['Everyday'] : prevParsedRef.current.days
+    );
+    const newSerialized = serializeTimings(
+      parsed.open,
+      parsed.close,
+      parsed.days.length === 7 ? ['Everyday'] : parsed.days
+    );
+
+    if (prevSerialized !== newSerialized) {
+      prevParsedRef.current = parsed;
+      setOpenTime(parsed.open);
+      setCloseTime(parsed.close);
+      setActiveDays(parsed.days);
+      lastSentRef.current = newSerialized;
     }
-  }, [openTime, closeTime, activeDays, onChange]);
+  }, [parsed]);
+
+  // Emit changes to parent safely when user interacts
+  const emitChange = useCallback(
+    (newOpen: string, newClose: string, newDays: DayAbbr[]) => {
+      if (newDays.length === 0) return;
+      const formattedDays = newDays.length === 7 ? ['Everyday'] : newDays;
+      const serialized = serializeTimings(newOpen, newClose, formattedDays);
+      if (serialized !== lastSentRef.current) {
+        lastSentRef.current = serialized;
+        onChangeRef.current?.({
+          open: newOpen,
+          close: newClose,
+          days: formattedDays,
+        });
+      }
+    },
+    []
+  );
 
   // Check if modified compared to initial
   const isDirty = useMemo(() => {
@@ -190,9 +236,39 @@ export const HoursEditor = memo(function HoursEditor({
     ['Sat', 'Sun'].every(d => activeDays.includes(d as DayAbbr));
 
   const toggleDay = (day: DayAbbr) => {
-    setActiveDays(prev =>
-      prev.includes(day) ? prev.filter(d => d !== day) : [...prev, day]
-    );
+    setActiveDays(prev => {
+      const next = prev.includes(day) ? prev.filter(d => d !== day) : [...prev, day];
+      emitChange(openTime, closeTime, next);
+      return next;
+    });
+  };
+
+  const handleSetEveryday = () => {
+    const next = [...ALL_DAYS];
+    setActiveDays(next);
+    emitChange(openTime, closeTime, next);
+  };
+
+  const handleSetWeekdays = () => {
+    const next: DayAbbr[] = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+    setActiveDays(next);
+    emitChange(openTime, closeTime, next);
+  };
+
+  const handleSetWeekends = () => {
+    const next: DayAbbr[] = ['Sat', 'Sun'];
+    setActiveDays(next);
+    emitChange(openTime, closeTime, next);
+  };
+
+  const handleConfirmTime = (time: string) => {
+    if (pickerMode === 'open') {
+      setOpenTime(time);
+      emitChange(time, closeTime, activeDays);
+    } else if (pickerMode === 'close') {
+      setCloseTime(time);
+      emitChange(openTime, time, activeDays);
+    }
   };
 
   const handleSave = async () => {
@@ -424,7 +500,7 @@ export const HoursEditor = memo(function HoursEditor({
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.sm, marginBottom: spacing.xs }}>
           <TouchableOpacity
             activeOpacity={0.7}
-            onPress={() => setActiveDays([...ALL_DAYS])}
+            onPress={handleSetEveryday}
             style={{
               backgroundColor: isEveryday ? colors.primary : colors.surfaceSubtle,
               borderColor: isEveryday ? colors.primary : colors.border,
@@ -447,7 +523,7 @@ export const HoursEditor = memo(function HoursEditor({
 
           <TouchableOpacity
             activeOpacity={0.7}
-            onPress={() => setActiveDays(['Mon', 'Tue', 'Wed', 'Thu', 'Fri'])}
+            onPress={handleSetWeekdays}
             style={{
               backgroundColor: isWeekdays ? colors.primary : colors.surfaceSubtle,
               borderColor: isWeekdays ? colors.primary : colors.border,
@@ -470,7 +546,7 @@ export const HoursEditor = memo(function HoursEditor({
 
           <TouchableOpacity
             activeOpacity={0.7}
-            onPress={() => setActiveDays(['Sat', 'Sun'])}
+            onPress={handleSetWeekends}
             style={{
               backgroundColor: isWeekends ? colors.primary : colors.surfaceSubtle,
               borderColor: isWeekends ? colors.primary : colors.border,
@@ -617,10 +693,7 @@ export const HoursEditor = memo(function HoursEditor({
             ? strings.owner.manage.hours.openTime
             : strings.owner.manage.hours.closeTime
         }
-        onConfirm={time => {
-          if (pickerMode === 'open') setOpenTime(time);
-          if (pickerMode === 'close') setCloseTime(time);
-        }}
+        onConfirm={handleConfirmTime}
         onClose={() => setPickerMode(null)}
       />
     </View>

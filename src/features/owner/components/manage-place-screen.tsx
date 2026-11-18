@@ -12,7 +12,7 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Href, useRouter } from 'expo-router';
 import { strings } from '@/config';
@@ -264,20 +264,23 @@ export const ManagePlaceScreen = memo(function ManagePlaceScreen({
   };
 
   // Hours Save Handler
-  const handleSaveTimings = async (timings: PlaceTimings) => {
-    try {
-      await updatePlaceMutation.mutateAsync({
-        placeId,
-        updates: { timings },
-      });
-      Alert.alert(strings.common.ok, strings.owner.manage.hours.saveSuccess);
-    } catch (err: unknown) {
-      Alert.alert(
-        strings.common.error,
-        err instanceof Error ? err.message : strings.owner.manage.errors.generic
-      );
-    }
-  };
+  const handleSaveTimings = useCallback(
+    async (timings: PlaceTimings) => {
+      try {
+        await updatePlaceMutation.mutateAsync({
+          placeId,
+          updates: { timings },
+        });
+        Alert.alert(strings.common.ok, strings.owner.manage.hours.saveSuccess);
+      } catch (err: unknown) {
+        Alert.alert(
+          strings.common.error,
+          err instanceof Error ? err.message : strings.owner.manage.errors.generic
+        );
+      }
+    },
+    [placeId, updatePlaceMutation]
+  );
 
   // Dish Operations
   const handleAddDish = async ({
@@ -550,6 +553,41 @@ export const ManagePlaceScreen = memo(function ManagePlaceScreen({
           />
         }
       >
+        {/* Post Today's Special Action */}
+        <TouchableOpacity
+          activeOpacity={0.8}
+          onPress={() => router.push(`/story/create?placeId=${placeId}` as Href)}
+          accessibilityRole="button"
+          accessibilityLabel={strings.stories.owner.postTodaysSpecial}
+          style={{
+            backgroundColor: colors.surface,
+            borderColor: colors.primary,
+            borderWidth: 1.5,
+            borderRadius: radius.md,
+            paddingVertical: spacing.sm + 4,
+            paddingHorizontal: spacing.md,
+            marginBottom: spacing.md,
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          <Ionicons
+            name="sparkles"
+            size={18}
+            color={colors.primary}
+            style={{ marginRight: spacing.xs }}
+          />
+          <Text
+            style={{
+              color: colors.primary,
+              fontFamily: typography.fontFamily.semiBold,
+              fontSize: typography.sizes.sm,
+            }}
+          >
+            {strings.stories.owner.postTodaysSpecial}
+          </Text>
+        </TouchableOpacity>
         {!hasTimings && activeTab !== 'hours' && (
           <View
             style={{

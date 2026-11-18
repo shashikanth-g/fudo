@@ -3,3 +3,7 @@ export * from './stories-bar';
 export * from './story-progress-bar';
 export * from './viewers-sheet';
 export * from './story-viewer';
+export * from './story-label-chip';
+export * from './place-story-bubble';
+export * from './stories-nearby-strip';
+export * from './place-story-pill';
