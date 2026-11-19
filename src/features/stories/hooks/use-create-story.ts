@@ -12,14 +12,21 @@ export function useCreateStory() {
   return useMutation({
     mutationFn: (payload: CreateStoryPayload) => createStory(payload),
     onSuccess: () => {
-      if (userId) {
+      const currentUserId = user?.id ?? userId;
+      if (currentUserId) {
         void queryClient.invalidateQueries({
-          queryKey: STORY_FEED_QUERY_KEY(userId),
+          queryKey: STORY_FEED_QUERY_KEY(currentUserId),
         });
         void queryClient.invalidateQueries({
-          queryKey: USER_STORIES_QUERY_KEY(userId, userId),
+          queryKey: USER_STORIES_QUERY_KEY(currentUserId, currentUserId),
         });
       }
+      void queryClient.invalidateQueries({
+        queryKey: ['stories', 'feed'],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ['stories', 'user'],
+      });
     },
   });
 }

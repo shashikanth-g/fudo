@@ -17,7 +17,11 @@ import { chatName, strings } from '@/config';
 import { useSession } from '@/features/auth';
 import { useOnlineStatus } from '@/features/map/hooks';
 import { NotificationBell } from '@/features/notifications/components/notification-bell';
-import { StoriesBar } from '@/features/stories';
+import {
+  StoriesBar,
+  STORY_FEED_QUERY_KEY,
+  USER_STORIES_QUERY_KEY,
+} from '@/features/stories';
 import { dedupeById } from '@/lib/dedupe';
 import { useTheme } from '@/theme';
 import {
@@ -61,6 +65,18 @@ export function ChatScreenContent() {
       setIsScreenFocused(true);
       void refetch();
       if (userId) {
+        void queryClient.invalidateQueries({
+          queryKey: STORY_FEED_QUERY_KEY(userId),
+        });
+        void queryClient.invalidateQueries({
+          queryKey: USER_STORIES_QUERY_KEY(userId, userId),
+        });
+        void queryClient.refetchQueries({
+          queryKey: STORY_FEED_QUERY_KEY(userId),
+        });
+        void queryClient.refetchQueries({
+          queryKey: USER_STORIES_QUERY_KEY(userId, userId),
+        });
         void queryClient.invalidateQueries({
           queryKey: ['chat', 'unread-count', userId],
         });

@@ -172,19 +172,19 @@ export const StoryViewer = memo(function StoryViewer({
   const { markViewed } = useMarkViewed();
   const deleteMutation = useDeleteStory();
 
-  // Pick initial story: first unseen story or index 0
+  // Pick initial story: first unseen story or index 0 (always 0 for my own stories)
   const initializedRef = useRef(false);
   useEffect(() => {
     if (!initializedRef.current && stories.length > 0) {
       initializedRef.current = true;
-      const firstUnseenIdx = stories.findIndex(s => !s.seen);
+      const firstUnseenIdx = isMe ? 0 : stories.findIndex(s => !s.seen);
       if (firstUnseenIdx >= 0) {
         setCurrentIndex(firstUnseenIdx);
       } else {
         setCurrentIndex(0);
       }
     }
-  }, [stories]);
+  }, [stories, isMe]);
 
   const currentStory: UserStoryItem | undefined = stories[currentIndex];
 

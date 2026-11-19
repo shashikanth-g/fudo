@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useMemo } from 'react';
+import React, { memo, useCallback, useEffect, useMemo } from 'react';
 import {
   FlatList,
   StyleSheet,
@@ -7,7 +7,7 @@ import {
 import { Href, useRouter } from 'expo-router';
 import { useSession } from '@/features/auth';
 import { useTheme } from '@/theme';
-import { useStoryFeed } from '../hooks';
+import { useStoryFeed, useUserStories } from '../hooks';
 import { setStoryFeedUserIds } from '../store/story-feed-store';
 import { StoryFeedItem } from '../types';
 import { StoryBubble } from './story-bubble';
@@ -25,12 +25,37 @@ export const StoriesBar = memo(function StoriesBar({
   const userId = user?.id;
 
   const { data: feed = [], isLoading, isError } = useStoryFeed(isFocused);
+  const { data: myStories = [] } = useUserStories(userId);
 
-  // Separate current user item from others
-  const meItem = useMemo(() => feed.find(item => item.is_me), [feed]);
-  const otherItems = useMemo(() => feed.filter(item => !item.is_me), [feed]);
+  // In __DEV__ console.warn the feed rows the bar renders (user_id, is_me, story_count, has_unseen) when the Chat tab loads
+  useEffect(() => {
+    if (__DEV__) {
+      console.warn(
+        '[StoryFeed] Chat tab feed rows rendered:',
+        feed.map(item => ({
+          user_id: item.user_id,
+          is_me: item.is_me,
+          story_count: item.story_count,
+          has_unseen: item.has_unseen,
+        }))
+      );
+    }
+  }, [feed]);
 
-  const hasMyActiveStories = Boolean(meItem && meItem.story_count > 0);
+  // Separate current user item from others - rows with is_me = true are always kept and shown first
+  const meItem = useMemo(
+    () => feed.find(item => item.is_me || (userId && item.user_id === userId)),
+    [feed, userId]
+  );
+  const otherItems = useMemo(
+    () => feed.filter(item => !item.is_me && (!userId || item.user_id !== userId)),
+    [feed, userId]
+  );
+
+  const myStoryCount = (meItem && meItem.story_count > 0)
+    ? meItem.story_count
+    : myStories.length;
+  const hasMyActiveStories = myStoryCount > 0;
 
   const handlePressMyStory = useCallback(() => {
     if (!userId) return;
@@ -57,6 +82,7 @@ export const StoriesBar = memo(function StoriesBar({
       <StoryBubble
         isMe={false}
         hasActiveStory={item.story_count > 0}
+        storyCount={item.story_count}
         hasUnseen={item.has_unseen}
         avatarUrl={item.avatar_url}
         displayName={item.display_name || item.username}
@@ -139,10 +165,16 @@ export const StoriesBar = memo(function StoriesBar({
           styles.listContent,
           { paddingHorizontal: spacing.sm },
         ]}
+        extraData={{
+          hasMyActiveStories,
+          myStoryCount,
+          feed,
+        }}
         ListHeaderComponent={
           <StoryBubble
             isMe={true}
             hasActiveStory={hasMyActiveStories}
+            storyCount={myStoryCount}
             hasUnseen={false}
             avatarUrl={user?.user_metadata?.avatar_url ?? meItem?.avatar_url}
             displayName={user?.user_metadata?.display_name ?? meItem?.display_name}

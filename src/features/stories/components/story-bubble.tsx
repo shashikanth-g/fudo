@@ -14,60 +14,69 @@ export interface StoryBubbleProps {
   isMe?: boolean;
   hasActiveStory?: boolean;
   hasUnseen?: boolean;
+  storyCount?: number;
   avatarUrl?: string | null;
   displayName?: string | null;
   onPressStory?: () => void;
   onPressAdd?: () => void;
 }
 
-export const StoryBubble = memo(function StoryBubble({
-  isMe = false,
-  hasActiveStory = false,
-  hasUnseen = false,
-  avatarUrl,
-  displayName,
-  onPressStory,
-  onPressAdd,
-}: StoryBubbleProps) {
-  const { colors, typography, spacing, radius } = useTheme();
+export const StoryBubble = memo(
+  function StoryBubble({
+    isMe = false,
+    hasActiveStory = false,
+    hasUnseen = false,
+    storyCount = 0,
+    avatarUrl,
+    displayName,
+    onPressStory,
+    onPressAdd,
+  }: StoryBubbleProps) {
+    const { colors, typography, spacing, radius } = useTheme();
 
-  const handlePressMain = useCallback(() => {
-    if (isMe) {
-      if (hasActiveStory && onPressStory) {
+    const handlePressMain = useCallback(() => {
+      if (isMe) {
+        if ((hasActiveStory || storyCount > 0) && onPressStory) {
+          onPressStory();
+        } else if (onPressAdd) {
+          onPressAdd();
+        }
+      } else if (onPressStory) {
         onPressStory();
-      } else if (onPressAdd) {
-        onPressAdd();
       }
-    } else if (onPressStory) {
-      onPressStory();
+    }, [isMe, hasActiveStory, storyCount, onPressStory, onPressAdd]);
+
+    const handlePressPlus = useCallback(
+      (e: { stopPropagation?: () => void }) => {
+        e?.stopPropagation?.();
+        if (onPressAdd) {
+          onPressAdd();
+        }
+      },
+      [onPressAdd]
+    );
+
+    // Determine accessibility label
+    let accessibilityLabel = '';
+    if (isMe) {
+      if (hasActiveStory || storyCount > 0) {
+        const count = storyCount > 0 ? storyCount : 1;
+        const countText = count === 1 ? '1 story' : `${count} stories`;
+        accessibilityLabel = `${strings.stories.bar.yourStory}, ${countText}, add`;
+      } else {
+        accessibilityLabel = strings.stories.bar.yourStoryAddA11y;
+      }
+    } else {
+      const name = displayName || 'User';
+      accessibilityLabel = hasUnseen
+        ? strings.stories.bar.userStoryNewA11y.replace('{name}', name)
+        : strings.stories.bar.userStoryViewedA11y.replace('{name}', name);
     }
-  }, [isMe, hasActiveStory, onPressStory, onPressAdd]);
 
-  const handlePressPlus = useCallback(
-    (e: { stopPropagation?: () => void }) => {
-      e?.stopPropagation?.();
-      if (onPressAdd) {
-        onPressAdd();
-      }
-    },
-    [onPressAdd]
-  );
-
-  // Determine accessibility label
-  let accessibilityLabel = '';
-  if (isMe) {
-    accessibilityLabel = hasActiveStory
-      ? strings.stories.bar.yourStoryViewA11y
-      : strings.stories.bar.yourStoryAddA11y;
-  } else {
-    const name = displayName || 'User';
-    accessibilityLabel = hasUnseen
-      ? strings.stories.bar.userStoryNewA11y.replace('{name}', name)
-      : strings.stories.bar.userStoryViewedA11y.replace('{name}', name);
-  }
-
-  const showRing = !isMe ? true : hasActiveStory;
-  const ringColor = hasUnseen ? colors.storyRingUnseen : colors.storyRingSeen;
+    const showRing = isMe ? (hasActiveStory || storyCount > 0) : true;
+    const ringColor = isMe
+      ? colors.primary
+      : (hasUnseen ? colors.storyRingUnseen : colors.storyRingSeen);
 
   return (
     <View style={[styles.container, { marginHorizontal: spacing.xs + 2 }]}>
@@ -132,6 +141,17 @@ export const StoryBubble = memo(function StoryBubble({
         {isMe ? strings.stories.bar.yourStory : displayName || ''}
       </Text>
     </View>
+  );
+}, (prevProps, nextProps) => {
+  return (
+    prevProps.isMe === nextProps.isMe &&
+    prevProps.hasActiveStory === nextProps.hasActiveStory &&
+    prevProps.hasUnseen === nextProps.hasUnseen &&
+    prevProps.storyCount === nextProps.storyCount &&
+    prevProps.avatarUrl === nextProps.avatarUrl &&
+    prevProps.displayName === nextProps.displayName &&
+    prevProps.onPressStory === nextProps.onPressStory &&
+    prevProps.onPressAdd === nextProps.onPressAdd
   );
 });
 
