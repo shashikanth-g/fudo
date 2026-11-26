@@ -1,4 +1,15 @@
-import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Avatar } from '@/components';
+import { STORY_MEDIA_CONFIG, strings } from '@/config';
+import { useSession } from '@/features/auth';
+import { formatTimeAgo } from '@/features/engagement/utils/format-time-ago';
+import { getPlaceDetails } from '@/features/places/api';
+import { useTheme } from '@/theme';
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { Href, useRouter } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useVideoPlayer, VideoView } from 'expo-video';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   ActivityIndicator,
@@ -15,17 +26,6 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Image } from 'expo-image';
-import { Href, useRouter } from 'expo-router';
-import { StatusBar } from 'expo-status-bar';
-import { useVideoPlayer, VideoView } from 'expo-video';
-import { Ionicons } from '@expo/vector-icons';
-import { Avatar } from '@/components';
-import { STORY_MEDIA_CONFIG, strings } from '@/config';
-import { useSession } from '@/features/auth';
-import { formatTimeAgo } from '@/features/engagement/utils/format-time-ago';
-import { getPlaceDetails } from '@/features/places/api';
-import { useTheme } from '@/theme';
 import {
   useDeleteStory,
   useMarkViewed,
@@ -829,9 +829,9 @@ export const StoryViewer = memo(function StoryViewer({
               accessibilityLabel={
                 currentStory.view_count && currentStory.view_count > 0
                   ? strings.stories.viewer.seenBy.replace(
-                      '{count}',
-                      String(currentStory.view_count)
-                    )
+                    '{count}',
+                    String(currentStory.view_count)
+                  )
                   : strings.stories.viewer.noViewsYet
               }
               style={[
@@ -855,9 +855,9 @@ export const StoryViewer = memo(function StoryViewer({
               >
                 {currentStory.view_count && currentStory.view_count > 0
                   ? strings.stories.viewer.seenBy.replace(
-                      '{count}',
-                      String(currentStory.view_count)
-                    )
+                    '{count}',
+                    String(currentStory.view_count)
+                  )
                   : strings.stories.viewer.noViewsYet}
               </Text>
             </TouchableOpacity>

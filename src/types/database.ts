@@ -1549,6 +1549,96 @@ export interface PlaceStoryStatusItem {
   latest_story_at: string;
 }
 
+/**
+ * 035_reports.sql Types
+ */
+
+export type ReportTargetType =
+  | 'post'
+  | 'comment'
+  | 'story'
+  | 'place'
+  | 'review'
+  | 'message'
+  | 'profile';
+
+export type ReportReason =
+  | 'spam'
+  | 'not_food'
+  | 'inappropriate'
+  | 'abusive'
+  | 'violence'
+  | 'fake'
+  | 'copyright'
+  | 'scam'
+  | 'wrong_info'
+  | 'other';
+
+export type ReportStatus = 'open' | 'reviewing' | 'actioned' | 'dismissed';
+
+export interface ReportRow {
+  id: string;
+  reporter_id: string | null;
+  target_type: ReportTargetType;
+  target_id: string;
+  target_user_id: string | null;
+  reason: ReportReason;
+  details: string | null;
+  target_summary: string | null;
+  target_media_url: string | null;
+  status: ReportStatus;
+  resolution_note: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  created_at: string;
+}
+
+export interface ReportsTable {
+  Row: ReportRow;
+  Insert: never;
+  Update: never;
+}
+
+export interface ReportContentParams {
+  p_target_type: ReportTargetType | string;
+  p_target_id: string;
+  p_reason: ReportReason | string;
+  p_details?: string | null;
+}
+
+export interface AdminListReportsParams {
+  p_status?: ReportStatus | 'all' | string;
+  p_target_type?: ReportTargetType | string | null;
+  p_page_size?: number;
+  p_page_offset?: number;
+}
+
+export interface AdminReportItem {
+  report_id: string;
+  target_type: ReportTargetType;
+  target_id: string;
+  reason: ReportReason;
+  details: string | null;
+  status: ReportStatus;
+  created_at: string;
+  target_summary: string | null;
+  target_media_url: string | null;
+  reporter_id: string | null;
+  reporter_username: string | null;
+  target_user_id: string | null;
+  target_username: string | null;
+  target_display_name: string | null;
+  same_target_reports: number;
+  resolution_note: string | null;
+  reviewed_at: string | null;
+}
+
+export interface AdminSetReportStatusParams {
+  p_report_id: string;
+  p_status: 'reviewing' | 'dismissed' | string;
+  p_note?: string | null;
+}
+
 
 
 

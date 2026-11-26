@@ -1531,6 +1531,61 @@ Migration `033_fix_owner_stories_aggregates.sql` fixes PostgreSQL `ERROR 42883: 
 
 ---
 
+## 🚩 User Reports & Content Moderation (Migration 035)
+
+Migration `035_reports.sql` introduces the foundational reporting and content moderation system for community safety:
+
+### 1. Schema & Isolation
+- **Table: `public.reports`**:
+  - `id` (uuid, PK)
+  - `reporter_id` (uuid, references `public.profiles(id)`)
+  - `target_type` (text: `'post'`, `'comment'`, `'story'`, `'place'`, `'review'`, `'message'`, `'profile'`)
+  - `target_id` (uuid, unconstrained to allow content removal without breaking report records)
+  - `target_user_id` (uuid, references `public.profiles(id)`)
+  - `reason` (text: `'spam'`, `'not_food'`, `'inappropriate'`, `'abusive'`, `'violence'`, `'fake'`, `'copyright'`, `'scam'`, `'wrong_info'`, `'other'`)
+  - `details` (text, max 500 characters)
+  - `target_summary` (text, snapshot max 200 characters)
+  - `target_media_url` (text)
+  - `status` (text: `'open'`, `'reviewing'`, `'actioned'`, `'dismissed'`)
+  - `resolution_note` (text, max 500 characters)
+  - `reviewed_by` (uuid, references `public.profiles(id)`)
+  - `reviewed_at` (timestamptz)
+  - `created_at` (timestamptz)
+- **Security & Anonymity**:
+  - Row Level Security (RLS) is enabled with **NO policies** and all permissions revoked from `public`, `anon`, and `authenticated`.
+  - All writes and reads happen exclusively through `SECURITY DEFINER` functions with search path cleared (`search_path = ''`).
+  - Reporter identities are completely hidden from content authors and normal users; only verified administrators can view who submitted a report.
+- **Unique Constraint**:
+  - Unique index `idx_reports_unique_reporter` on `(reporter_id, target_type, target_id)` prevents duplicate reports from the same user for the same content item.
+
+### 2. Client Reporting: `report_content`
+- Validates the target type and reason against strict enum-style checks.
+- Enforces a rate limit of **20 reports per user within a 24-hour window**.
+- **Content Verification & Self-Report Block**:
+  - **`post`**: Must be active; captures caption/dish snapshot and thumbnail/first image. Authors cannot report their own posts.
+  - **`comment`**: Must be active; captures comment body. Authors cannot report their own comments.
+  - **`story`**: Must be active, unexpired, and visible via `public.story_is_visible`. Authors cannot report their own stories.
+  - **`place`**: Must be approved; captures place name and address. Verified place owners or creators cannot report their own places.
+  - **`review`**: Must exist; captures review body and first media URL. Reviewers cannot report their own reviews.
+  - **`message`**: Must be active, text/post/place share, and caller must be a conversation member (`public.is_conversation_member`). Senders cannot report their own messages.
+  - **`profile`**: Must exist; captures display name/username and avatar. Users cannot report their own profile.
+- **Snapshot Capture**:
+  - Automatically records `target_summary` (truncated to 200 characters) and `target_media_url` at the time of report so administrators retain context even if the content is later edited.
+
+### 3. Admin Moderation Tools
+- **`admin_list_reports(p_status, p_target_type, p_page_size, p_page_offset)`**:
+  - Lists reports with reporter profile (`reporter_username`), target user profile (`target_username`, `target_display_name`), and aggregate report volume (`same_target_reports`).
+  - **Queue Ordering**: Active review queues (`'open'` and `'reviewing'`) are ordered **oldest first** so oldest pending reports are processed promptly; resolved reports (`'actioned'`, `'dismissed'`) are ordered **newest first**.
+- **`admin_set_report_status(p_report_id, p_status, p_note)`**:
+  - Transitions report status to `'reviewing'` or `'dismissed'`.
+  - Dismissals strictly require an explanatory resolution note (`>= 3` characters).
+  - Automatically writes an immutable audit record to `public.admin_actions` (`action = 'report_' || p_status`, `target_type = 'report'`).
+  - *(Note: The status `'actioned'` is reserved for direct content removal actions in the subsequent migration).*
+- **`admin_open_report_count()`**:
+  - Returns the real-time count of pending reports with status `'open'` for admin navigation badges.
+
+---
+
 ## 🧹 Cleaning Up Seed Data
 
 To remove all sample seed records without affecting user data or table structures, execute in the SQL Editor:

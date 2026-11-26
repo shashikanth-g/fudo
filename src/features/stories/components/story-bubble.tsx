@@ -1,14 +1,14 @@
-import React, { memo, useCallback } from 'react';
+import { Avatar } from '@/components';
+import { strings } from '@/config';
+import { useTheme } from '@/theme';
+import { Ionicons } from '@expo/vector-icons';
+import { memo, useCallback } from 'react';
 import {
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { Avatar } from '@/components';
-import { strings } from '@/config';
-import { useTheme } from '@/theme';
 
 export interface StoryBubbleProps {
   isMe?: boolean;
@@ -78,82 +78,82 @@ export const StoryBubble = memo(
       ? colors.primary
       : (hasUnseen ? colors.storyRingUnseen : colors.storyRingSeen);
 
-  return (
-    <View style={[styles.container, { marginHorizontal: spacing.xs + 2 }]}>
-      <TouchableOpacity
-        activeOpacity={0.8}
-        onPress={handlePressMain}
-        accessibilityRole="button"
-        accessibilityLabel={accessibilityLabel}
-        style={styles.avatarWrapper}
-      >
-        <View
-          style={[
-            styles.ringContainer,
-            {
-              borderColor: showRing ? ringColor : 'transparent',
-              borderRadius: radius.full,
-              padding: 2,
-            },
-          ]}
+    return (
+      <View style={[styles.container, { marginHorizontal: spacing.xs + 2 }]}>
+        <TouchableOpacity
+          activeOpacity={0.8}
+          onPress={handlePressMain}
+          accessibilityRole="button"
+          accessibilityLabel={accessibilityLabel}
+          style={styles.avatarWrapper}
         >
-          <Avatar
-            url={avatarUrl}
-            name={displayName || (isMe ? strings.stories.bar.yourStory : 'User')}
-            size={56}
-          />
-        </View>
-
-        {isMe && (
-          <TouchableOpacity
-            activeOpacity={0.85}
-            onPress={handlePressPlus}
-            accessibilityRole="button"
-            accessibilityLabel={strings.stories.bar.yourStoryAddA11y}
+          <View
             style={[
-              styles.plusBadge,
+              styles.ringContainer,
               {
-                backgroundColor: colors.primary,
-                borderColor: colors.surface,
+                borderColor: showRing ? ringColor : 'transparent',
                 borderRadius: radius.full,
+                padding: 2,
               },
             ]}
           >
-            <Ionicons name="add" size={14} color="#FFFFFF" />
-          </TouchableOpacity>
-        )}
-      </TouchableOpacity>
+            <Avatar
+              url={avatarUrl}
+              name={displayName || (isMe ? strings.stories.bar.yourStory : 'User')}
+              size={56}
+            />
+          </View>
 
-      <Text
-        numberOfLines={1}
-        style={[
-          styles.nameLabel,
-          {
-            color: colors.text,
-            fontFamily: hasUnseen && !isMe
-              ? typography.fontFamily.semiBold
-              : typography.fontFamily.regular,
-            fontSize: typography.sizes.xs,
-            marginTop: spacing.xs,
-          },
-        ]}
-      >
-        {isMe ? strings.stories.bar.yourStory : displayName || ''}
-      </Text>
-    </View>
-  );
-}, (prevProps, nextProps) => {
-  return (
-    prevProps.isMe === nextProps.isMe &&
-    prevProps.hasActiveStory === nextProps.hasActiveStory &&
-    prevProps.hasUnseen === nextProps.hasUnseen &&
-    prevProps.storyCount === nextProps.storyCount &&
-    prevProps.avatarUrl === nextProps.avatarUrl &&
-    prevProps.displayName === nextProps.displayName &&
-    prevProps.onPressStory === nextProps.onPressStory &&
-    prevProps.onPressAdd === nextProps.onPressAdd
-  );
-});
+          {isMe && (
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={handlePressPlus}
+              accessibilityRole="button"
+              accessibilityLabel={strings.stories.bar.yourStoryAddA11y}
+              style={[
+                styles.plusBadge,
+                {
+                  backgroundColor: colors.primary,
+                  borderColor: colors.surface,
+                  borderRadius: radius.full,
+                },
+              ]}
+            >
+              <Ionicons name="add" size={14} color="#FFFFFF" />
+            </TouchableOpacity>
+          )}
+        </TouchableOpacity>
+
+        <Text
+          numberOfLines={1}
+          style={[
+            styles.nameLabel,
+            {
+              color: colors.text,
+              fontFamily: hasUnseen && !isMe
+                ? typography.fontFamily.semiBold
+                : typography.fontFamily.regular,
+              fontSize: typography.sizes.xs,
+              marginTop: spacing.xs,
+            },
+          ]}
+        >
+          {isMe ? strings.stories.bar.yourStory : displayName || ''}
+        </Text>
+      </View>
+    );
+  }, (prevProps, nextProps) => {
+    return (
+      prevProps.isMe === nextProps.isMe &&
+      prevProps.hasActiveStory === nextProps.hasActiveStory &&
+      prevProps.hasUnseen === nextProps.hasUnseen &&
+      prevProps.storyCount === nextProps.storyCount &&
+      prevProps.avatarUrl === nextProps.avatarUrl &&
+      prevProps.displayName === nextProps.displayName &&
+      prevProps.onPressStory === nextProps.onPressStory &&
+      prevProps.onPressAdd === nextProps.onPressAdd
+    );
+  });
 
 const styles = StyleSheet.create({
   container: {
