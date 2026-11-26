@@ -12,6 +12,7 @@ import { Href, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button } from '@/components';
 import { strings } from '@/config';
+import { useAdminOpenReportCount } from '@/features/reports';
 import { useRefreshHandler } from '@/lib/refresh';
 import { useTheme } from '@/theme';
 import { useAdminNewSuggestionsCount, useAdminOverview } from '../hooks';
@@ -34,8 +35,15 @@ export function AdminOverviewScreen() {
   const handleRefresh = useRefreshHandler(refetch);
 
   const { data: newSuggestionsCount } = useAdminNewSuggestionsCount();
+  const { data: openReportsCount } = useAdminOpenReportCount();
 
   const navItems = [
+    {
+      title: strings.reports.admin.title,
+      icon: 'flag-outline' as const,
+      route: '/admin/reports' as Href,
+      badge: openReportsCount,
+    },
     {
       title: strings.admin.overview.navPendingPlaces,
       icon: 'time-outline' as const,

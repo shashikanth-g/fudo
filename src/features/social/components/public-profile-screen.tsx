@@ -18,6 +18,7 @@ import { strings } from '@/config';
 import { useBlockUser } from '@/features/chat';
 import { useOnlineStatus } from '@/features/map/hooks';
 import { PostGridItem } from '@/features/posts/components/post-grid-item';
+import { ReportSheet } from '@/features/reports';
 import { useTheme } from '@/theme';
 import { usePublicProfile, useUserPosts } from '../hooks';
 import { UserPostItem } from '../types';
@@ -40,6 +41,7 @@ export const PublicProfileScreen = memo(function PublicProfileScreen({
   const isOnline = useOnlineStatus();
 
   const [refreshing, setRefreshing] = useState(false);
+  const [isReportOpen, setIsReportOpen] = useState(false);
 
   const {
     data: profile,
@@ -78,6 +80,12 @@ export const PublicProfileScreen = memo(function PublicProfileScreen({
       undefined,
       [
         { text: strings.common.cancel, style: 'cancel' },
+        {
+          text: strings.reports.reportProfile.replace('{username}', username),
+          onPress: () => {
+            setIsReportOpen(true);
+          },
+        },
         {
           text: strings.chat.blockUser.replace('{username}', username),
           style: 'destructive',
@@ -455,6 +463,20 @@ export const PublicProfileScreen = memo(function PublicProfileScreen({
           />
         }
       />
+
+      {/* Report Profile Sheet */}
+      {profile && (
+        <ReportSheet
+          visible={isReportOpen}
+          target={{
+            targetType: 'profile',
+            targetId: profile.id,
+            authorId: profile.id,
+            authorUsername: profile.username,
+          }}
+          onClose={() => setIsReportOpen(false)}
+        />
+      )}
     </View>
   );
 });

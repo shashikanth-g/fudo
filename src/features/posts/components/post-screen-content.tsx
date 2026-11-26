@@ -26,6 +26,7 @@ import {
 } from '@/features/engagement';
 import { useOpenProfile } from '@/features/social/utils/open-profile';
 import { SendInChatSheet, useSendInChat } from '@/features/chat';
+import { ReportSheet } from '@/features/reports';
 import { ShareSheet, useShare } from '@/features/share';
 import { useTheme } from '@/theme';
 import { useDeletePost, usePost, useUpdatePost } from '../hooks';
@@ -111,6 +112,25 @@ export const PostScreenContent = memo(function PostScreenContent({
   const { data: isLiked = false } = usePostLikeState(id);
   const toggleLikeMutation = useToggleLike();
   const [isCommentsSheetOpen, setIsCommentsSheetOpen] = useState(false);
+  const [isReportSheetOpen, setIsReportSheetOpen] = useState(false);
+
+  const handleOptionsPress = useCallback(() => {
+    if (!post) return;
+    const authorUsername = post.profiles?.username || 'user';
+    Alert.alert(
+      `@${authorUsername}`,
+      undefined,
+      [
+        { text: strings.common.cancel, style: 'cancel' },
+        {
+          text: strings.reports.reportPost,
+          onPress: () => {
+            setIsReportSheetOpen(true);
+          },
+        },
+      ]
+    );
+  }, [post]);
   const [isShareSheetOpen, setIsShareSheetOpen] = useState(false);
   const { sharePost } = useShare();
   const {
@@ -422,6 +442,16 @@ export const PostScreenContent = memo(function PostScreenContent({
               <Ionicons name="trash-outline" size={20} color={colors.danger} />
             </TouchableOpacity>
           </View>
+        ) : user ? (
+          <TouchableOpacity
+            activeOpacity={0.7}
+            onPress={handleOptionsPress}
+            accessibilityRole="button"
+            accessibilityLabel="Post options"
+            style={{ padding: spacing.xs }}
+          >
+            <Ionicons name="ellipsis-horizontal" size={20} color={colors.text} />
+          </TouchableOpacity>
         ) : (
           <View style={{ width: 36 }} />
         )}
@@ -764,6 +794,20 @@ export const PostScreenContent = memo(function PostScreenContent({
         target={sendInChatTarget}
         onClose={closeSendInChat}
       />
+
+      {/* Report Sheet */}
+      {post && (
+        <ReportSheet
+          visible={isReportSheetOpen}
+          target={{
+            targetType: 'post',
+            targetId: post.id,
+            authorId: post.user_id,
+            authorUsername: post.profiles?.username,
+          }}
+          onClose={() => setIsReportSheetOpen(false)}
+        />
+      )}
     </View>
   );
 });

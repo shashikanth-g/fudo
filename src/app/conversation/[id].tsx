@@ -43,6 +43,7 @@ import {
 } from '@/features/chat';
 import { formatChatDateSeparator } from '@/features/chat/utils/date-format';
 import { useOnlineStatus } from '@/features/map/hooks';
+import { ReportSheet, ReportTarget } from '@/features/reports';
 import { useTheme } from '@/theme';
 
 export default function ConversationScreen() {
@@ -60,6 +61,8 @@ export default function ConversationScreen() {
   const [blockedNotice, setBlockedNotice] = useState<string | null>(null);
   const [isScreenFocused, setIsScreenFocused] = useState(true);
   const [isVoteSheetOpen, setIsVoteSheetOpen] = useState(false);
+  const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
+  const [isReportOpen, setIsReportOpen] = useState(false);
   const flatListRef = useRef<FlatList<OptimisticChatMessageItem>>(null);
 
   const { markConversationAsRead } = useMarkConversationRead();
@@ -369,6 +372,16 @@ export default function ConversationScreen() {
     [unsendMutation]
   );
 
+  const handleReportMessage = useCallback((msg: OptimisticChatMessageItem) => {
+    setReportTarget({
+      targetType: 'message',
+      targetId: msg.message_id,
+      authorId: msg.sender_id,
+      authorUsername: msg.sender_username,
+    });
+    setIsReportOpen(true);
+  }, []);
+
   const handleAcceptRequest = useCallback(async () => {
     try {
       await respondMutation.mutateAsync({
@@ -630,6 +643,7 @@ export default function ConversationScreen() {
             onPressSender={handleOpenSenderProfile}
             onRetry={handleRetryMessage}
             onUnsend={handleUnsend}
+            onReport={handleReportMessage}
             readReceipt={receiptForItem}
           />
         </View>
@@ -646,6 +660,7 @@ export default function ConversationScreen() {
       handleOpenSenderProfile,
       handleRetryMessage,
       handleUnsend,
+      handleReportMessage,
       myLatestMessageId,
       myLatestReceipt,
     ]
@@ -1102,6 +1117,13 @@ export default function ConversationScreen() {
           onSuccess={handleVoteCreated}
         />
       )}
+
+      {/* Report Message Sheet */}
+      <ReportSheet
+        visible={isReportOpen}
+        target={reportTarget}
+        onClose={() => setIsReportOpen(false)}
+      />
     </KeyboardAvoidingView>
   );
 }

@@ -3,6 +3,7 @@ import { ScrollView, StyleProp, StyleSheet, Text, TouchableOpacity, View, ViewSt
 import { Ionicons } from '@expo/vector-icons';
 import { Avatar } from '@/components';
 import { strings } from '@/config';
+import { useSession } from '@/features/auth';
 import { PhotoThumbnail, PhotoViewer } from '@/features/reviews';
 import { useOpenProfile } from '@/features/social';
 import { useTheme } from '@/theme';
@@ -13,6 +14,7 @@ export interface ReviewItemProps {
   review: GetPlaceReviewsResult;
   isMyReview?: boolean;
   ownerId?: string | null;
+  onReport?: (review: GetPlaceReviewsResult) => void;
   style?: StyleProp<ViewStyle>;
 }
 
@@ -34,9 +36,13 @@ export const ReviewItem = memo(function ReviewItem({
   review,
   isMyReview,
   ownerId,
+  onReport,
   style,
 }: ReviewItemProps) {
   const { colors, radius, spacing, typography } = useTheme();
+  const { user } = useSession();
+  const currentUserId = user?.id;
+  const canReport = Boolean(currentUserId) && !isMyReview;
   const openProfile = useOpenProfile();
 
   const formattedDate = useMemo(() => formatReviewDate(review.created_at), [review.created_at]);
@@ -149,21 +155,36 @@ export const ReviewItem = memo(function ReviewItem({
           </View>
         </TouchableOpacity>
 
-        {/* Date */}
-        {formattedDate ? (
-          <Text
-            style={[
-              styles.dateText,
-              {
-                color: colors.textMuted,
-                fontFamily: typography.fontFamily.regular,
-                fontSize: typography.sizes.xs,
-              },
-            ]}
-          >
-            {formattedDate}
-          </Text>
-        ) : null}
+        {/* Date & Options */}
+        <View style={styles.headerRightCol}>
+          {formattedDate ? (
+            <Text
+              style={[
+                styles.dateText,
+                {
+                  color: colors.textMuted,
+                  fontFamily: typography.fontFamily.regular,
+                  fontSize: typography.sizes.xs,
+                },
+              ]}
+            >
+              {formattedDate}
+            </Text>
+          ) : null}
+
+          {canReport && (
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={() => onReport?.(review)}
+              accessibilityRole="button"
+              accessibilityLabel="Report review"
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              style={{ padding: 4, marginLeft: 4 }}
+            >
+              <Ionicons name="ellipsis-horizontal" size={16} color={colors.textMuted} />
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
 
       {/* Star Rating Row */}
@@ -455,6 +476,11 @@ const styles = StyleSheet.create({
   },
   username: {},
   dateText: {
+    alignSelf: 'flex-start',
+  },
+  headerRightCol: {
+    flexDirection: 'row',
+    alignItems: 'center',
     alignSelf: 'flex-start',
   },
   ratingRow: {

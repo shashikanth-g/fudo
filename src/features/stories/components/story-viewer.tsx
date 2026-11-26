@@ -3,6 +3,7 @@ import { STORY_MEDIA_CONFIG, strings } from '@/config';
 import { useSession } from '@/features/auth';
 import { formatTimeAgo } from '@/features/engagement/utils/format-time-ago';
 import { getPlaceDetails } from '@/features/places/api';
+import { ReportSheet } from '@/features/reports';
 import { useTheme } from '@/theme';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
@@ -164,6 +165,7 @@ export const StoryViewer = memo(function StoryViewer({
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isViewersOpen, setIsViewersOpen] = useState(false);
   const [isNavigating, setIsNavigating] = useState(false);
+  const [isReportOpen, setIsReportOpen] = useState(false);
 
   const dragY = useRef(new Animated.Value(0)).current;
   const fadeAnim = useRef(new Animated.Value(1)).current;
@@ -324,6 +326,7 @@ export const StoryViewer = memo(function StoryViewer({
     isMenuOpen ||
     isViewersOpen ||
     isNavigating ||
+    isReportOpen ||
     !isScreenFocused ||
     !appActive;
 
@@ -396,6 +399,13 @@ export const StoryViewer = memo(function StoryViewer({
             onPress: () => {
               setIsMenuOpen(false);
               router.push(`/user/${currentStory.user_id}` as Href);
+            },
+          },
+          {
+            text: strings.reports.reportStory,
+            onPress: () => {
+              setIsMenuOpen(false);
+              setIsReportOpen(true);
             },
           },
         ]
@@ -872,6 +882,19 @@ export const StoryViewer = memo(function StoryViewer({
           storyId={currentStory.story_id}
           totalViews={currentStory.view_count}
           onClose={() => setIsViewersOpen(false)}
+        />
+      )}
+
+      {/* Report Story Sheet */}
+      {currentStory && (
+        <ReportSheet
+          visible={isReportOpen}
+          target={{
+            targetType: 'story',
+            targetId: currentStory.story_id,
+            authorId: currentStory.user_id,
+          }}
+          onClose={() => setIsReportOpen(false)}
         />
       )}
     </View>

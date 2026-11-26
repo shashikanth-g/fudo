@@ -54,6 +54,8 @@ export default function AdminLayout() {
       <Stack.Screen name="owners" options={{ headerShown: false }} />
       <Stack.Screen name="suggestions" options={{ headerShown: false }} />
       <Stack.Screen name="activity" options={{ headerShown: false }} />
+      <Stack.Screen name="reports" options={{ headerShown: false }} />
+      <Stack.Screen name="report/[id]" options={{ headerShown: false }} />
     </Stack>
   );
 }

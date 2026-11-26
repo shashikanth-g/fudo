@@ -19,6 +19,7 @@ interface MessageBubbleProps {
   showTime?: boolean;
   onRetry?: (message: OptimisticChatMessageItem) => void;
   onUnsend?: (messageId: string) => void;
+  onReport?: (message: OptimisticChatMessageItem) => void;
   isGroup?: boolean;
   showSenderHeader?: boolean;
   onPressSender?: (senderId: string) => void;
@@ -30,6 +31,7 @@ export const MessageBubble = memo(function MessageBubble({
   showTime = true,
   onRetry,
   onUnsend,
+  onReport,
   isGroup = false,
   showSenderHeader = false,
   onPressSender,
@@ -54,38 +56,65 @@ export const MessageBubble = memo(function MessageBubble({
   };
 
   const canUnsend = isMine && !isFailed && !isSending;
+  const canReport =
+    !isMine && (message.kind === 'text' || message.kind === 'post' || message.kind === 'place');
+  const canLongPress = (isMine && canUnsend) || canReport;
 
   const handleLongPress = useCallback(() => {
-    if (!canUnsend || !onUnsend) return;
+    if (isMine) {
+      if (!canUnsend || !onUnsend) return;
 
-    Alert.alert(
-      strings.chat.unsend,
-      undefined,
-      [
-        { text: strings.common.cancel, style: 'cancel' },
-        {
-          text: strings.chat.unsendAction,
-          style: 'destructive',
-          onPress: () => {
-            Alert.alert(
-              strings.chat.unsendTitle,
-              strings.chat.unsendConfirm,
-              [
-                { text: strings.common.cancel, style: 'cancel' },
-                {
-                  text: strings.chat.unsendAction,
-                  style: 'destructive',
-                  onPress: () => {
-                    onUnsend(message.message_id);
+      Alert.alert(
+        strings.chat.unsend,
+        undefined,
+        [
+          { text: strings.common.cancel, style: 'cancel' },
+          {
+            text: strings.chat.unsendAction,
+            style: 'destructive',
+            onPress: () => {
+              Alert.alert(
+                strings.chat.unsendTitle,
+                strings.chat.unsendConfirm,
+                [
+                  { text: strings.common.cancel, style: 'cancel' },
+                  {
+                    text: strings.chat.unsendAction,
+                    style: 'destructive',
+                    onPress: () => {
+                      onUnsend(message.message_id);
+                    },
                   },
-                },
-              ]
-            );
+                ]
+              );
+            },
           },
-        },
-      ]
-    );
-  }, [canUnsend, onUnsend, message.message_id]);
+        ]
+      );
+    } else if (canReport && onReport) {
+      Alert.alert(
+        senderDisplayName,
+        undefined,
+        [
+          { text: strings.common.cancel, style: 'cancel' },
+          {
+            text: strings.reports.reportMessage,
+            onPress: () => {
+              onReport(message);
+            },
+          },
+        ]
+      );
+    }
+  }, [
+    isMine,
+    canUnsend,
+    onUnsend,
+    canReport,
+    onReport,
+    message,
+    senderDisplayName,
+  ]);
 
   return (
     <View
@@ -131,10 +160,10 @@ export const MessageBubble = memo(function MessageBubble({
       )}
 
       <TouchableOpacity
-        activeOpacity={canUnsend ? 0.9 : 1}
-        onLongPress={canUnsend ? handleLongPress : undefined}
+        activeOpacity={canLongPress ? 0.9 : 1}
+        onLongPress={canLongPress ? handleLongPress : undefined}
         delayLongPress={350}
-        disabled={!canUnsend}
+        disabled={!canLongPress}
         accessibilityRole="none"
         accessibilityLabel={
           message.kind === 'text'

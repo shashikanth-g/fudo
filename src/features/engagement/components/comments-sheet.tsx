@@ -22,6 +22,7 @@ import { strings } from '@/config';
 import { useSession } from '@/features/auth';
 import { useOnlineStatus } from '@/features/map/hooks';
 import { useOpenProfile } from '@/features/social';
+import { ReportSheet, ReportTarget } from '@/features/reports';
 import { useTheme } from '@/theme';
 import { useAddComment, useComments, useDeleteComment } from '../hooks';
 import { PostCommentItem } from '../types';
@@ -50,6 +51,8 @@ export const CommentsSheet = memo(function CommentsSheet({
   const isOnline = useOnlineStatus();
 
   const [commentText, setCommentText] = useState('');
+  const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
+  const [isReportSheetOpen, setIsReportSheetOpen] = useState(false);
   const slideAnim = useRef(new Animated.Value(SHEET_HEIGHT)).current;
 
   // Comments Query & Mutations
@@ -143,15 +146,26 @@ export const CommentsSheet = memo(function CommentsSheet({
     [onClose, openProfile]
   );
 
+  const handleReportComment = useCallback((comment: PostCommentItem) => {
+    setReportTarget({
+      targetType: 'comment',
+      targetId: comment.comment_id,
+      authorId: comment.author_id,
+      authorUsername: comment.author_username,
+    });
+    setIsReportSheetOpen(true);
+  }, []);
+
   const renderComment = useCallback(
     ({ item }: { item: PostCommentItem }) => (
       <CommentItem
         comment={item}
         onDelete={handleDeleteComment}
+        onReport={handleReportComment}
         onPressAuthor={handlePressAuthor}
       />
     ),
-    [handleDeleteComment, handlePressAuthor]
+    [handleDeleteComment, handleReportComment, handlePressAuthor]
   );
 
   const keyExtractor = useCallback((item: PostCommentItem) => item.comment_id, []);
@@ -288,7 +302,8 @@ export const CommentsSheet = memo(function CommentsSheet({
   }, [isFetchingNextPage, colors.primary, spacing.md]);
 
   return (
-    <Modal
+    <>
+      <Modal
       visible={visible}
       transparent={true}
       animationType="none"
@@ -552,6 +567,13 @@ export const CommentsSheet = memo(function CommentsSheet({
         </KeyboardAvoidingView>
       </View>
     </Modal>
+
+    <ReportSheet
+      visible={isReportSheetOpen}
+      target={reportTarget}
+      onClose={() => setIsReportSheetOpen(false)}
+    />
+    </>
   );
 });
 

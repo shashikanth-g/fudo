@@ -17,8 +17,9 @@ import { Image } from 'expo-image';
 import { Href, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { PLACE_TYPE_LABELS, PRICE_TIER_LABELS, strings } from '@/config';
-import { useProfile } from '@/features/auth';
+import { useProfile, useSession } from '@/features/auth';
 import { useOnlineStatus } from '@/features/map/hooks';
+import { ReportSheet, ReportTarget } from '@/features/reports';
 import { useTheme } from '@/theme';
 import {
   FavouriteButton,
@@ -224,6 +225,52 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
     }
   }, [place, removeMutation]);
 
+  const { user } = useSession();
+  const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
+  const [isReportOpen, setIsReportOpen] = useState(false);
+
+  const handleReportPlacePress = useCallback(() => {
+    if (!place) return;
+    Alert.alert(
+      place.name,
+      undefined,
+      [
+        { text: strings.common.cancel, style: 'cancel' },
+        {
+          text: strings.reports.reportPlace,
+          onPress: () => {
+            setReportTarget({
+              targetType: 'place',
+              targetId: place.id,
+            });
+            setIsReportOpen(true);
+          },
+        },
+        {
+          text: strings.reports.reportWrongInfo,
+          onPress: () => {
+            setReportTarget({
+              targetType: 'place',
+              targetId: place.id,
+              initialReason: 'wrong_info',
+            });
+            setIsReportOpen(true);
+          },
+        },
+      ]
+    );
+  }, [place]);
+
+  const handleReportReview = useCallback((review: GetPlaceReviewsResult) => {
+    setReportTarget({
+      targetType: 'review',
+      targetId: review.id,
+      authorId: review.user_id,
+      authorUsername: review.username,
+    });
+    setIsReportOpen(true);
+  }, []);
+
   const formattedHours = useMemo(() => {
     return place ? formatTimings(place.timings) : strings.place.hoursNotAvailable;
   }, [place]);
@@ -233,9 +280,10 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
       <ReviewItem
         review={item}
         isMyReview={Boolean(myReview && item.id === myReview.id)}
+        onReport={handleReportReview}
       />
     ),
-    [myReview]
+    [myReview, handleReportReview]
   );
 
   const keyExtractor = useCallback((item: GetPlaceReviewsResult) => item.id, []);
@@ -490,6 +538,27 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
               >
                 {strings.place.editPlace}
               </Text>
+            </TouchableOpacity>
+          ) : user ? (
+            <TouchableOpacity
+              onPress={handleReportPlacePress}
+              accessibilityRole="button"
+              accessibilityLabel="Place options"
+              activeOpacity={0.8}
+              style={[
+                styles.floatingBackButton,
+                {
+                  top: Math.max(insets.top, 16) + spacing.xs,
+                  right: spacing.md,
+                  left: undefined,
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  borderRadius: radius.full,
+                  shadowColor: colors.text,
+                },
+              ]}
+            >
+              <Ionicons name="ellipsis-horizontal" size={20} color={colors.text} />
             </TouchableOpacity>
           ) : null}
         </View>
@@ -1526,6 +1595,13 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
           onClose={() => setPhotoViewerVisible(false)}
         />
       ) : null}
+
+      {/* Report Sheet */}
+      <ReportSheet
+        visible={isReportOpen}
+        target={reportTarget}
+        onClose={() => setIsReportOpen(false)}
+      />
     </View>
   );
 }

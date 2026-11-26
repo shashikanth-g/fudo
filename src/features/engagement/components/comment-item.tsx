@@ -9,6 +9,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { Avatar } from '@/components/avatar';
 import { strings } from '@/config';
+import { useSession } from '@/features/auth';
 import { useTheme } from '@/theme';
 import { PostCommentItem } from '../types';
 import { formatTimeAgo } from '../utils';
@@ -16,15 +17,20 @@ import { formatTimeAgo } from '../utils';
 export interface CommentItemProps {
   comment: PostCommentItem;
   onDelete: (commentId: string) => void;
+  onReport?: (comment: PostCommentItem) => void;
   onPressAuthor?: (userId: string) => void;
 }
 
 export const CommentItem = memo(function CommentItem({
   comment,
   onDelete,
+  onReport,
   onPressAuthor,
 }: CommentItemProps) {
   const { colors, spacing, typography } = useTheme();
+  const { user } = useSession();
+  const currentUserId = user?.id;
+  const canReport = Boolean(currentUserId) && currentUserId !== comment.author_id;
 
   const authorName = comment.author_display_name || comment.author_username || 'User';
   const authorHandle = comment.author_username ? `@${comment.author_username}` : '';
@@ -127,8 +133,8 @@ export const CommentItem = memo(function CommentItem({
             )}
           </TouchableOpacity>
 
-          {/* Delete trash button (only when can_delete is true) */}
-          {comment.can_delete && (
+          {/* Delete trash button (only when can_delete is true) or Report button */}
+          {comment.can_delete ? (
             <TouchableOpacity
               activeOpacity={0.7}
               onPress={handleDeletePress}
@@ -139,7 +145,18 @@ export const CommentItem = memo(function CommentItem({
             >
               <Ionicons name="trash-outline" size={16} color={colors.textMuted} />
             </TouchableOpacity>
-          )}
+          ) : canReport ? (
+            <TouchableOpacity
+              activeOpacity={0.7}
+              onPress={() => onReport?.(comment)}
+              accessibilityRole="button"
+              accessibilityLabel="Report comment"
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              style={styles.trashTouchable}
+            >
+              <Ionicons name="ellipsis-horizontal" size={16} color={colors.textMuted} />
+            </TouchableOpacity>
+          ) : null}
         </View>
 
         {/* Comment body text */}

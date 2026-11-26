@@ -8,6 +8,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { Avatar } from '@/components/avatar';
 import { strings } from '@/config';
+import { useSession } from '@/features/auth';
 import { useOpenProfile } from '@/features/social';
 import { useTheme } from '@/theme';
 import { FeedItemProps } from '../types';
@@ -44,8 +45,13 @@ export const FeedItem = memo(function FeedItem({
   onToggleYum,
   onToggleLike,
   onPressShare,
+  onPressOptions,
 }: CravesFeedItemComponentProps) {
   const { colors, radius, spacing, typography } = useTheme();
+  const { user } = useSession();
+  const currentUserId = user?.id;
+  const canReport = Boolean(currentUserId) && currentUserId !== item.author_id;
+
   const [isCaptionExpanded, setIsCaptionExpanded] = useState(false);
   const openProfile = useOpenProfile();
   const { isMuted, toggleMute } = useSharedSound();
@@ -152,63 +158,77 @@ export const FeedItem = memo(function FeedItem({
             },
           ]}
         >
-          {/* Author Row */}
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={handleAuthorPress}
-            accessibilityRole="button"
-            accessibilityLabel={`Author ${item.author_display_name || item.author_username}`}
-            style={[styles.authorRow, { marginBottom: spacing.xs }]}
-          >
-            <Avatar
-              url={item.author_avatar_url}
-              name={item.author_display_name || item.author_username}
-              size="sm"
-            />
-            <View style={{ marginLeft: spacing.sm, flexShrink: 1 }}>
-              <View style={styles.authorNameRow}>
-                <Text
-                  numberOfLines={1}
-                  style={[
-                    styles.authorDisplayName,
-                    {
-                      color: colors.mediaText,
-                      fontFamily: typography.fontFamily.bold,
-                      fontSize: typography.sizes.sm,
-                    },
-                  ]}
-                >
-                  {item.author_display_name || item.author_username}
-                </Text>
-                {item.author_is_verified && (
-                  <View
+          {/* Author Row with Options Button */}
+          <View style={styles.topCardRow}>
+            <TouchableOpacity
+              activeOpacity={0.8}
+              onPress={handleAuthorPress}
+              accessibilityRole="button"
+              accessibilityLabel={`Author ${item.author_display_name || item.author_username}`}
+              style={[styles.authorRow, { flex: 1, marginBottom: spacing.xs }]}
+            >
+              <Avatar
+                url={item.author_avatar_url}
+                name={item.author_display_name || item.author_username}
+                size="sm"
+              />
+              <View style={{ marginLeft: spacing.sm, flexShrink: 1 }}>
+                <View style={styles.authorNameRow}>
+                  <Text
+                    numberOfLines={1}
                     style={[
-                      styles.verifiedBadge,
+                      styles.authorDisplayName,
                       {
-                        backgroundColor: colors.primary,
-                        borderRadius: radius.full,
+                        color: colors.mediaText,
+                        fontFamily: typography.fontFamily.bold,
+                        fontSize: typography.sizes.sm,
                       },
                     ]}
                   >
-                    <Ionicons name="checkmark" size={10} color="#FFFFFF" />
-                  </View>
-                )}
+                    {item.author_display_name || item.author_username}
+                  </Text>
+                  {item.author_is_verified && (
+                    <View
+                      style={[
+                        styles.verifiedBadge,
+                        {
+                          backgroundColor: colors.primary,
+                          borderRadius: radius.full,
+                        },
+                      ]}
+                    >
+                      <Ionicons name="checkmark" size={10} color="#FFFFFF" />
+                    </View>
+                  )}
+                </View>
+                <Text
+                  numberOfLines={1}
+                  style={[
+                    styles.authorUsername,
+                    {
+                      color: colors.mediaTextMuted,
+                      fontFamily: typography.fontFamily.regular,
+                      fontSize: typography.sizes.xs,
+                    },
+                  ]}
+                >
+                  @{item.author_username}
+                </Text>
               </View>
-              <Text
-                numberOfLines={1}
-                style={[
-                  styles.authorUsername,
-                  {
-                    color: colors.mediaTextMuted,
-                    fontFamily: typography.fontFamily.regular,
-                    fontSize: typography.sizes.xs,
-                  },
-                ]}
+            </TouchableOpacity>
+
+            {canReport && (
+              <TouchableOpacity
+                accessibilityLabel="More options"
+                accessibilityRole="button"
+                hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+                onPress={() => onPressOptions?.(item)}
+                style={styles.moreOptionsButton}
               >
-                @{item.author_username}
-              </Text>
-            </View>
-          </TouchableOpacity>
+                <Ionicons color={colors.mediaText} name="ellipsis-horizontal" size={20} />
+              </TouchableOpacity>
+            )}
+          </View>
 
           {/* Place Row */}
           <TouchableOpacity
@@ -462,6 +482,15 @@ const styles = StyleSheet.create({
   },
   scrimBackground: {
     backdropFilter: 'blur(8px)',
+  },
+  topCardRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  moreOptionsButton: {
+    padding: 6,
+    marginLeft: 8,
   },
   authorRow: {
     flexDirection: 'row',

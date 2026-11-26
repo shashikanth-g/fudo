@@ -1,6 +1,7 @@
 import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   AppState,
   FlatList,
   Linking,
@@ -36,6 +37,8 @@ import { ScopeSwitch } from './scope-switch';
 import { SendInChatSheet, useSendInChat } from '@/features/chat';
 import { NotificationBell } from '@/features/notifications';
 import { ShareSheet, useShare } from '@/features/share';
+import { useBlockUser } from '@/features/chat/hooks/use-block-user';
+import { ReportSheet, ReportTarget } from '@/features/reports';
 
 export const CravesScreen = memo(function CravesScreen() {
   const router = useRouter();
@@ -151,13 +154,75 @@ export const CravesScreen = memo(function CravesScreen() {
     closeSendInChat,
   } = useSendInChat();
 
+  // Report sheet state
+  const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
+  const [reportSheetVisible, setReportSheetVisible] = useState(false);
+  const blockMutation = useBlockUser();
+
   const isPlaybackAllowed =
     isScreenFocused &&
     appState === 'active' &&
     !favouriteSheetVisible &&
     !commentsSheetState.visible &&
     !isShareSheetOpen &&
-    !isSendInChatOpen;
+    !isSendInChatOpen &&
+    !reportSheetVisible;
+
+  const handlePressOptions = useCallback(
+    (feedItem: CravesFeedItem) => {
+      const username = feedItem.author_username || 'user';
+      Alert.alert(
+        `@${username}`,
+        undefined,
+        [
+          { text: strings.common?.cancel ?? 'Cancel', style: 'cancel' },
+          {
+            text: strings.reports.reportAction,
+            onPress: () => {
+              setReportTarget({
+                targetType: 'post',
+                targetId: feedItem.post_id,
+                authorId: feedItem.author_id,
+                authorUsername: feedItem.author_username,
+              });
+              setReportSheetVisible(true);
+            },
+          },
+          {
+            text: strings.reports.blockUser.replace('{username}', username),
+            style: 'destructive',
+            onPress: () => {
+              Alert.alert(
+                strings.reports.blockUserConfirmTitle.replace('{username}', username),
+                strings.reports.blockUserConfirmMessage,
+                [
+                  { text: strings.common?.cancel ?? 'Cancel', style: 'cancel' },
+                  {
+                    text: strings.reports.blockUserConfirm,
+                    style: 'destructive',
+                    onPress: async () => {
+                      try {
+                        await blockMutation.mutateAsync({
+                          targetUserId: feedItem.author_id,
+                          block: true,
+                        });
+                      } catch (err) {
+                        Alert.alert(
+                          strings.common?.error ?? 'Error',
+                          err instanceof Error ? err.message : strings.reports.errors.generic
+                        );
+                      }
+                    },
+                  },
+                ]
+              );
+            },
+          },
+        ]
+      );
+    },
+    [blockMutation]
+  );
 
   const handleSharePost = useCallback((item: CravesFeedItem) => {
     setActiveShareItem(item);
@@ -331,6 +396,7 @@ export const CravesScreen = memo(function CravesScreen() {
           onOpenCommentsSheet={handleOpenCommentsSheet}
           onToggleYum={handleToggleLike}
           onPressShare={handleSharePost}
+          onPressOptions={handlePressOptions}
         />
       );
     },
@@ -344,6 +410,7 @@ export const CravesScreen = memo(function CravesScreen() {
       handleOpenCommentsSheet,
       handleToggleLike,
       handleSharePost,
+      handlePressOptions,
     ]
   );
 
@@ -897,6 +964,13 @@ export const CravesScreen = memo(function CravesScreen() {
         visible={isSendInChatOpen}
         target={sendInChatTarget}
         onClose={closeSendInChat}
+      />
+
+      {/* Report Sheet */}
+      <ReportSheet
+        visible={reportSheetVisible}
+        target={reportTarget}
+        onClose={() => setReportSheetVisible(false)}
       />
     </View>
   );
