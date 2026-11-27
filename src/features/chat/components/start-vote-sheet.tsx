@@ -23,6 +23,7 @@ import { DEFAULT_MAP_CENTER, PLACE_TYPE_LABELS, PRICE_TIER_LABELS, strings } fro
 import { useMyFavourites } from '@/features/favourites/hooks';
 import { searchPlaces } from '@/features/map/api';
 import { useUserLocation } from '@/features/map/hooks';
+import { useMyRestriction } from '@/features/moderation';
 import { useTheme } from '@/theme';
 import { PlaceType, PriceTier } from '@/types/database';
 import { useDebouncedValue } from '../hooks/use-share-targets';
@@ -68,6 +69,7 @@ export const StartVoteSheet = memo(function StartVoteSheet({
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
   const { colors, radius, spacing, typography } = useTheme();
+  const { isRestricted, checkRestrictedAction } = useMyRestriction();
 
   const slideAnim = useRef(new Animated.Value(600)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
@@ -222,6 +224,7 @@ export const StartVoteSheet = memo(function StartVoteSheet({
   }, []);
 
   const handleStartVote = async () => {
+    if (checkRestrictedAction()) return;
     if (selectedPlaces.length < 2) {
       Alert.alert(strings.common.error, strings.chat.minPlacesNotice);
       return;
@@ -1063,12 +1066,13 @@ export const StartVoteSheet = memo(function StartVoteSheet({
                 styles.primaryBtn,
                 {
                   backgroundColor:
-                    selectedPlaces.length < 2 || createPollMutation.isPending
+                    selectedPlaces.length < 2 || createPollMutation.isPending || isRestricted
                       ? colors.surfaceSubtle
                       : colors.primary,
                   borderRadius: radius.full,
                   paddingVertical: spacing.sm + 2,
                   marginTop: spacing.xs + 2,
+                  opacity: isRestricted ? 0.4 : 1,
                 },
               ]}
             >

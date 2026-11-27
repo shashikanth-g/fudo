@@ -1,3 +1,22 @@
+import { Avatar, Button, ScreenContainer } from '@/components';
+import { strings } from '@/config';
+import { useIsAdmin } from '@/features/admin';
+import { useProfile, useSession } from '@/features/auth';
+import { RestrictionBanner, useMyRestriction } from '@/features/moderation';
+import { NotificationBell } from '@/features/notifications';
+import { useMyOwnedPlaces } from '@/features/owner';
+import {
+  PostGridItem,
+  PostGridItemData,
+  PostWithPlace,
+  useMyPostCount,
+  useMyPosts,
+} from '@/features/posts';
+import { useShare } from '@/features/share';
+import { usePublicProfile } from '@/features/social';
+import { useTheme } from '@/theme';
+import { Ionicons } from '@expo/vector-icons';
+import { Href, useRouter } from 'expo-router';
 import React from 'react';
 import {
   ActivityIndicator,
@@ -11,24 +30,6 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { Href, useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import { Avatar, Button, ScreenContainer } from '@/components';
-import { strings } from '@/config';
-import { useIsAdmin } from '@/features/admin';
-import { useProfile, useSession } from '@/features/auth';
-import { useMyOwnedPlaces } from '@/features/owner';
-import {
-  PostGridItem,
-  PostGridItemData,
-  PostWithPlace,
-  useMyPostCount,
-  useMyPosts,
-} from '@/features/posts';
-import { usePublicProfile } from '@/features/social';
-import { NotificationBell } from '@/features/notifications';
-import { useShare } from '@/features/share';
-import { useTheme } from '@/theme';
 
 export function ProfileScreen() {
   const router = useRouter();
@@ -48,6 +49,7 @@ export function ProfileScreen() {
     refetch: refetchPosts,
   } = useMyPosts();
   const { colors, spacing, radius, typography } = useTheme();
+  const { checkRestrictedAction, refetch: refetchRestriction } = useMyRestriction();
 
   const [refreshing, setRefreshing] = React.useState(false);
 
@@ -57,7 +59,8 @@ export function ProfileScreen() {
     refetchPostCount();
     refetchPosts();
     refetchPublicProfile();
-  }, [refetchIsAdmin, refetchOwnedPlaces, refetchPostCount, refetchPosts, refetchPublicProfile]);
+    refetchRestriction();
+  }, [refetchIsAdmin, refetchOwnedPlaces, refetchPostCount, refetchPosts, refetchPublicProfile, refetchRestriction]);
 
   const handleRefresh = React.useCallback(async () => {
     setRefreshing(true);
@@ -69,11 +72,12 @@ export function ProfileScreen() {
         refetchPosts(),
         refetchPostCount(),
         refetchPublicProfile(),
+        refetchRestriction(),
       ]);
     } finally {
       setRefreshing(false);
     }
-  }, [refetch, refetchIsAdmin, refetchOwnedPlaces, refetchPosts, refetchPostCount, refetchPublicProfile]);
+  }, [refetch, refetchIsAdmin, refetchOwnedPlaces, refetchPosts, refetchPostCount, refetchPublicProfile, refetchRestriction]);
 
   const posts = React.useMemo(() => {
     return postsData?.pages.flatMap((page) => page) ?? [];
@@ -90,8 +94,9 @@ export function ProfileScreen() {
   );
 
   const handleCreatePost = React.useCallback(() => {
+    if (checkRestrictedAction()) return;
     router.push('/create-post' as Href);
-  }, [router]);
+  }, [checkRestrictedAction, router]);
 
   const { shareProfile } = useShare();
   const handleShareProfile = React.useCallback(() => {
@@ -227,6 +232,8 @@ export function ProfileScreen() {
           </TouchableOpacity>
         </View>
       </View>
+
+      <RestrictionBanner />
 
       <View style={{ paddingHorizontal: spacing.xl }}>
         {/* Profile Header */}

@@ -1,12 +1,13 @@
-import React, { memo, useCallback, useEffect, useMemo } from 'react';
+import { useSession } from '@/features/auth';
+import { useMyRestriction } from '@/features/moderation';
+import { useTheme } from '@/theme';
+import { Href, useRouter } from 'expo-router';
+import { memo, useCallback, useEffect, useMemo } from 'react';
 import {
   FlatList,
   StyleSheet,
   View,
 } from 'react-native';
-import { Href, useRouter } from 'expo-router';
-import { useSession } from '@/features/auth';
-import { useTheme } from '@/theme';
 import { useStoryFeed, useUserStories } from '../hooks';
 import { setStoryFeedUserIds } from '../store/story-feed-store';
 import { StoryFeedItem } from '../types';
@@ -23,6 +24,7 @@ export const StoriesBar = memo(function StoriesBar({
   const { colors, spacing, radius } = useTheme();
   const { user } = useSession();
   const userId = user?.id;
+  const { checkRestrictedAction } = useMyRestriction();
 
   const { data: feed = [], isLoading, isError } = useStoryFeed(isFocused);
   const { data: myStories = [] } = useUserStories(userId);
@@ -57,16 +59,21 @@ export const StoriesBar = memo(function StoriesBar({
     : myStories.length;
   const hasMyActiveStories = myStoryCount > 0;
 
+  const handlePressCreate = useCallback(() => {
+    if (checkRestrictedAction()) return;
+    router.push('/story/create' as Href);
+  }, [checkRestrictedAction, router]);
+
   const handlePressMyStory = useCallback(() => {
+    if (!hasMyActiveStories) {
+      handlePressCreate();
+      return;
+    }
     if (!userId) return;
     const allUserIds = [userId, ...otherItems.map(item => item.user_id)];
     setStoryFeedUserIds(allUserIds);
     router.push(`/story/${userId}` as Href);
-  }, [userId, otherItems, router]);
-
-  const handlePressCreate = useCallback(() => {
-    router.push('/story/create' as Href);
-  }, [router]);
+  }, [hasMyActiveStories, handlePressCreate, userId, otherItems, router]);
 
   const handlePressOtherUser = useCallback(
     (targetUserId: string) => {

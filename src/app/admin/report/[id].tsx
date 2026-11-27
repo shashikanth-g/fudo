@@ -1,4 +1,23 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import { Button } from '@/components';
+import { strings } from '@/config';
+import { AdminHeader, AdminOfflineBanner } from '@/features/admin';
+import { ReasonSheet } from '@/features/admin/components/reason-sheet';
+import { useSession } from '@/features/auth';
+import {
+  ModerationActionSheet,
+  ModerationSheetMode,
+  UserHistoryLine,
+} from '@/features/moderation';
+import {
+  ReportTargetType,
+  useAdminReports,
+  useSetReportStatus,
+} from '@/features/reports';
+import { formatTimeAgo } from '@/features/reports/utils/format-time-ago';
+import { useTheme } from '@/theme';
+import { Ionicons } from '@expo/vector-icons';
+import { Href, useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -8,19 +27,6 @@ import {
   Text,
   View,
 } from 'react-native';
-import { Href, useLocalSearchParams, useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import { Button } from '@/components';
-import { strings } from '@/config';
-import { AdminHeader, AdminOfflineBanner } from '@/features/admin';
-import { ReasonSheet } from '@/features/admin/components/reason-sheet';
-import {
-  ReportTargetType,
-  useAdminReports,
-  useSetReportStatus,
-} from '@/features/reports';
-import { formatTimeAgo } from '@/features/reports/utils/format-time-ago';
-import { useTheme } from '@/theme';
 
 function getTargetIcon(targetType: ReportTargetType): keyof typeof Ionicons.glyphMap {
   switch (targetType) {
@@ -47,8 +53,12 @@ export default function AdminReportDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { colors, radius, spacing, typography } = useTheme();
+  const { user } = useSession();
 
   const [showDismissSheet, setShowDismissSheet] = useState(false);
+  const [moderationMode, setModerationMode] = useState<ModerationSheetMode | null>(null);
+  const [showModerationSheet, setShowModerationSheet] = useState(false);
+  const [localStatus, setLocalStatus] = useState<string | null>(null);
 
   // Fetch reports with status 'all' to locate this report
   const { reports, isLoading, isError, refetch } = useAdminReports('all');
@@ -57,6 +67,22 @@ export default function AdminReportDetailScreen() {
   const report = useMemo(() => {
     return reports.find(r => r.report_id === id);
   }, [reports, id]);
+
+  const currentStatus = localStatus ?? report?.status;
+
+  const handleOpenModeration = useCallback((mode: ModerationSheetMode) => {
+    setModerationMode(mode);
+    setShowModerationSheet(true);
+  }, []);
+
+  const handleModerationSuccess = useCallback(() => {
+    setLocalStatus('actioned');
+    Alert.alert(
+      strings.common?.ok ?? 'Success',
+      strings.moderation.admin.actionSuccess
+    );
+    refetch();
+  }, [refetch]);
 
   const handleBack = useCallback(() => {
     if (router.canGoBack()) {
@@ -225,17 +251,21 @@ export default function AdminReportDetailScreen() {
               styles.statusChip,
               {
                 backgroundColor:
-                  report.status === 'open'
+                  currentStatus === 'open'
                     ? '#FFF3E0'
-                    : report.status === 'reviewing'
-                    ? '#E3F2FD'
-                    : '#ECEFF1',
+                    : currentStatus === 'reviewing'
+                      ? '#E3F2FD'
+                      : currentStatus === 'actioned'
+                        ? '#E8F5E9'
+                        : '#ECEFF1',
                 borderColor:
-                  report.status === 'open'
+                  currentStatus === 'open'
                     ? '#FFE0B2'
-                    : report.status === 'reviewing'
-                    ? '#BBDEFB'
-                    : '#CFD8DC',
+                    : currentStatus === 'reviewing'
+                      ? '#BBDEFB'
+                      : currentStatus === 'actioned'
+                        ? '#C8E6C9'
+                        : '#CFD8DC',
                 borderRadius: radius.full,
               },
             ]}
@@ -243,18 +273,20 @@ export default function AdminReportDetailScreen() {
             <Text
               style={{
                 color:
-                  report.status === 'open'
+                  currentStatus === 'open'
                     ? '#E65100'
-                    : report.status === 'reviewing'
-                    ? '#1565C0'
-                    : '#546E7A',
+                    : currentStatus === 'reviewing'
+                      ? '#1565C0'
+                      : currentStatus === 'actioned'
+                        ? '#2E7D32'
+                        : '#546E7A',
                 fontFamily: typography.fontFamily.semiBold,
                 fontSize: typography.sizes.xs,
                 lineHeight: typography.lineHeights.xs,
                 textTransform: 'capitalize',
               }}
             >
-              {report.status}
+              {currentStatus}
             </Text>
           </View>
         </View>
@@ -512,6 +544,154 @@ export default function AdminReportDetailScreen() {
           )}
         </View>
 
+        {/* User History Line */}
+        {report.target_user_id ? (
+          <UserHistoryLine userId={report.target_user_id} />
+        ) : null}
+
+        {/* Content Actions */}
+        {currentStatus !== 'actioned' && currentStatus !== 'dismissed' && (
+          <View
+            style={[
+              styles.card,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.border,
+                borderRadius: radius.md,
+                padding: spacing.md,
+                marginBottom: spacing.md,
+              },
+            ]}
+          >
+            <Text
+              style={{
+                color: colors.textMuted,
+                fontFamily: typography.fontFamily.semiBold,
+                fontSize: typography.sizes.xs,
+                lineHeight: typography.lineHeights.xs,
+                textTransform: 'uppercase',
+                marginBottom: spacing.sm,
+              }}
+            >
+              {strings.moderation.admin.contentActions}
+            </Text>
+
+            {(report.target_type === 'post' || report.target_type === 'comment') && (
+              <View style={styles.actionButtonsRow}>
+                <View style={{ flex: 1, marginRight: spacing.xs }}>
+                  <Button
+                    title={strings.moderation.admin.hideContent}
+                    onPress={() => handleOpenModeration('hide')}
+                    variant="outline"
+                  />
+                </View>
+                <View style={{ flex: 1, marginLeft: spacing.xs }}>
+                  <Button
+                    title={strings.moderation.admin.removeContent}
+                    onPress={() => handleOpenModeration('remove')}
+                    variant="primary"
+                    style={{ backgroundColor: colors.danger }}
+                  />
+                </View>
+              </View>
+            )}
+
+            {(report.target_type === 'story' || report.target_type === 'message') && (
+              <Button
+                title={strings.moderation.admin.removeContent}
+                onPress={() => handleOpenModeration('remove')}
+                variant="primary"
+                style={{ backgroundColor: colors.danger }}
+              />
+            )}
+
+            {report.target_type === 'review' && (
+              <View>
+                <Text
+                  style={{
+                    color: colors.danger,
+                    fontFamily: typography.fontFamily.regular,
+                    fontSize: typography.sizes.xs,
+                    marginBottom: spacing.xs,
+                  }}
+                >
+                  {strings.moderation.admin.deleteReviewWarning}
+                </Text>
+                <Button
+                  title={strings.moderation.admin.deleteReview}
+                  onPress={() => handleOpenModeration('delete_review')}
+                  variant="primary"
+                  style={{ backgroundColor: colors.danger }}
+                />
+              </View>
+            )}
+
+            {report.target_type === 'place' && (
+              <Button
+                title={strings.moderation.admin.openInAllPlaces}
+                onPress={() => router.push('/admin/places' as Href)}
+                variant="secondary"
+              />
+            )}
+          </View>
+        )}
+
+        {/* User Actions */}
+        {currentStatus !== 'actioned' &&
+          currentStatus !== 'dismissed' &&
+          report.target_user_id &&
+          report.target_user_id !== user?.id && (
+            <View
+              style={[
+                styles.card,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.border,
+                  borderRadius: radius.md,
+                  padding: spacing.md,
+                  marginBottom: spacing.md,
+                },
+              ]}
+            >
+              <Text
+                style={{
+                  color: colors.textMuted,
+                  fontFamily: typography.fontFamily.semiBold,
+                  fontSize: typography.sizes.xs,
+                  lineHeight: typography.lineHeights.xs,
+                  textTransform: 'uppercase',
+                  marginBottom: spacing.sm,
+                }}
+              >
+                {strings.moderation.admin.userActions}
+              </Text>
+              <View style={styles.actionButtonsRow}>
+                <View style={{ flex: 1, marginRight: 4 }}>
+                  <Button
+                    title={strings.moderation.admin.warnUser}
+                    onPress={() => handleOpenModeration('warn')}
+                    variant="outline"
+                  />
+                </View>
+                <View style={{ flex: 1, marginHorizontal: 4 }}>
+                  <Button
+                    title={strings.moderation.admin.suspendUser}
+                    onPress={() => handleOpenModeration('suspend')}
+                    variant="secondary"
+                  />
+                </View>
+                <View style={{ flex: 1, marginLeft: 4 }}>
+                  <Button
+                    title={strings.moderation.admin.banUser}
+                    onPress={() => handleOpenModeration('ban')}
+                    variant="primary"
+                    style={{ backgroundColor: colors.danger }}
+                  />
+                </View>
+              </View>
+            </View>
+          )}
+
         {/* Section: Resolution (if reviewed or dismissed) */}
         {(report.status === 'dismissed' || report.status === 'reviewing') && (
           <View
@@ -602,6 +782,17 @@ export default function AdminReportDetailScreen() {
         title={strings.reports.admin.dismissTitle}
         visible={showDismissSheet}
       />
+
+      {/* Moderation Action Sheet */}
+      <ModerationActionSheet
+        visible={showModerationSheet}
+        mode={moderationMode}
+        reportId={report.report_id}
+        targetUserId={report.target_user_id}
+        initialReason={report.reason}
+        onClose={() => setShowModerationSheet(false)}
+        onSuccess={handleModerationSuccess}
+      />
     </View>
   );
 }
@@ -654,5 +845,9 @@ const styles = StyleSheet.create({
   },
   actionsContainer: {
     marginTop: 8,
+  },
+  actionButtonsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
 });

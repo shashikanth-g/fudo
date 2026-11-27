@@ -19,6 +19,7 @@ import { Button, SegmentedControl, TextField } from '@/components';
 import { appConfig, strings } from '@/config';
 import { useProfile, useSession } from '@/features/auth';
 import { clearRecentSearches } from '@/features/map/utils';
+import { useUnreadNoticeCount } from '@/features/moderation';
 import { ThemePreference, useTheme } from '@/theme';
 import { useChangePassword } from '../hooks';
 
@@ -28,6 +29,7 @@ export const SettingsScreen = memo(function SettingsScreen() {
   const { colors, radius, spacing, typography, preference, setPreference } = useTheme();
   const { user, logOut } = useSession();
   const { data: profile } = useProfile();
+  const { data: unreadNoticesCount } = useUnreadNoticeCount();
   const changePasswordMutation = useChangePassword();
 
   // Change password modal state
@@ -343,6 +345,73 @@ export const SettingsScreen = memo(function SettingsScreen() {
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+          </TouchableOpacity>
+
+          <View style={[styles.divider, { backgroundColor: colors.border }]} />
+
+          {/* Account notices row */}
+          <TouchableOpacity
+            onPress={() => router.push('/settings/notices' as Href)}
+            activeOpacity={0.7}
+            accessibilityRole="button"
+            accessibilityLabel={strings.moderation.notices.settingsRowTitle}
+            style={[
+              styles.row,
+              {
+                paddingVertical: spacing.md,
+                paddingHorizontal: spacing.md,
+              },
+            ]}
+          >
+            <View style={styles.rowLeft}>
+              <Ionicons
+                name="notifications-outline"
+                size={20}
+                color={colors.primary}
+                style={{ marginRight: spacing.sm }}
+              />
+              <Text
+                style={[
+                  styles.rowLabel,
+                  {
+                    color: colors.text,
+                    fontFamily: typography.fontFamily.medium,
+                    fontSize: typography.sizes.sm,
+                  },
+                ]}
+              >
+                {strings.moderation.notices.settingsRowTitle}
+              </Text>
+            </View>
+
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              {(unreadNoticesCount ?? 0) > 0 && (
+                <View
+                  style={{
+                    backgroundColor: colors.danger,
+                    borderRadius: radius.full,
+                    minWidth: 18,
+                    height: 18,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    paddingHorizontal: 4,
+                    marginRight: 6,
+                  }}
+                >
+                  <Text
+                    style={{
+                      color: '#FFFFFF',
+                      fontFamily: typography.fontFamily.bold,
+                      fontSize: 10,
+                      lineHeight: 12,
+                    }}
+                  >
+                    {unreadNoticesCount}
+                  </Text>
+                </View>
+              )}
+              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+            </View>
           </TouchableOpacity>
         </View>
 

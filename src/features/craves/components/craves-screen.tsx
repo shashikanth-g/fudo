@@ -38,6 +38,7 @@ import { SendInChatSheet, useSendInChat } from '@/features/chat';
 import { NotificationBell } from '@/features/notifications';
 import { ShareSheet, useShare } from '@/features/share';
 import { useBlockUser } from '@/features/chat/hooks/use-block-user';
+import { RestrictionBanner, useMyRestriction } from '@/features/moderation';
 import { ReportSheet, ReportTarget } from '@/features/reports';
 
 export const CravesScreen = memo(function CravesScreen() {
@@ -47,6 +48,13 @@ export const CravesScreen = memo(function CravesScreen() {
   const { colors, radius, spacing, typography } = useTheme();
   const isOnline = useOnlineStatus();
   const location = useUserLocation();
+  const { isRestricted, checkRestrictedAction, refetch: refetchRestriction } = useMyRestriction();
+
+  useFocusEffect(
+    useCallback(() => {
+      refetchRestriction();
+    }, [refetchRestriction])
+  );
 
   // Scope state initialized from session store
   const [scope, setScope] = useState<CravesFeedScope>(() => {
@@ -345,8 +353,9 @@ export const CravesScreen = memo(function CravesScreen() {
   );
 
   const handleCreatePost = useCallback(() => {
+    if (checkRestrictedAction()) return;
     router.push('/create-post' as Href);
-  }, [router]);
+  }, [checkRestrictedAction, router]);
 
   // Favourites mutation
   const { data: favouriteMap } = useFavouriteMap();
@@ -776,6 +785,7 @@ export const CravesScreen = memo(function CravesScreen() {
                   {
                     backgroundColor: colors.primary,
                     borderRadius: radius.full,
+                    opacity: isRestricted ? 0.4 : 1,
                   },
                 ]}
               >
@@ -784,6 +794,9 @@ export const CravesScreen = memo(function CravesScreen() {
             )}
           </View>
         </View>
+
+        {/* Restriction Banner */}
+        <RestrictionBanner />
 
         {/* Location Banner (shown when location is denied and not dismissed) */}
         {location.status === 'denied' && !isBannerDismissed && (

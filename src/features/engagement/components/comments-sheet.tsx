@@ -21,6 +21,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { strings } from '@/config';
 import { useSession } from '@/features/auth';
 import { useOnlineStatus } from '@/features/map/hooks';
+import { useMyRestriction } from '@/features/moderation';
 import { useOpenProfile } from '@/features/social';
 import { ReportSheet, ReportTarget } from '@/features/reports';
 import { useTheme } from '@/theme';
@@ -49,6 +50,7 @@ export const CommentsSheet = memo(function CommentsSheet({
   const { colors, radius, spacing, typography } = useTheme();
   const { user } = useSession();
   const isOnline = useOnlineStatus();
+  const { isRestricted, checkRestrictedAction } = useMyRestriction();
 
   const [commentText, setCommentText] = useState('');
   const [reportTarget, setReportTarget] = useState<ReportTarget | null>(null);
@@ -106,6 +108,7 @@ export const CommentsSheet = memo(function CommentsSheet({
 
   // Submit comment
   const handleSend = useCallback(async () => {
+    if (checkRestrictedAction()) return;
     const trimmed = commentText.trim();
     if (!trimmed || addCommentMutation.isPending) return;
 
@@ -116,7 +119,7 @@ export const CommentsSheet = memo(function CommentsSheet({
     } catch {
       // Kept typed text on failure for user convenience
     }
-  }, [commentText, addCommentMutation]);
+  }, [checkRestrictedAction, commentText, addCommentMutation]);
 
   // Delete comment
   const handleDeleteComment = useCallback(
@@ -545,7 +548,7 @@ export const CommentsSheet = memo(function CommentsSheet({
                     styles.sendButton,
                     {
                       opacity:
-                        commentText.trim() && !addCommentMutation.isPending && user
+                        !isRestricted && commentText.trim() && !addCommentMutation.isPending && user
                           ? 1
                           : 0.4,
                     },

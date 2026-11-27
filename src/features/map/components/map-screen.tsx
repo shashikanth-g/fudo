@@ -36,6 +36,7 @@ import { PlaceCardSkeleton } from './place-card-skeleton';
 import { PlaceMarker } from './place-marker';
 import { PriceSheet } from './price-sheet';
 import { SearchBar } from './search-bar';
+import { useMyRestriction } from '@/features/moderation';
 import { StoriesNearbyStrip } from '@/features/stories';
 
 type ViewMode = 'map' | 'list';
@@ -44,11 +45,17 @@ export function MapScreenContent() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors, isDark, radius, spacing, typography } = useTheme();
+  const { isRestricted, checkRestrictedAction } = useMyRestriction();
   const { data: profile } = useProfile();
   const isOwner = profile?.account_type === 'owner';
 
   const [viewMode, setViewMode] = useState<ViewMode>('map');
   const [health, setHealth] = useState<HealthStatus | null>(null);
+
+  const handleSuggestPlace = () => {
+    if (checkRestrictedAction()) return;
+    router.push('/suggest-place' as Href);
+  };
 
   // Online network connectivity
   const isOnline = useOnlineStatus();
@@ -917,10 +924,10 @@ export function MapScreenContent() {
                   ) : (
                     <TouchableOpacity
                       activeOpacity={0.7}
-                      onPress={() => router.push('/suggest-place' as Href)}
+                      onPress={handleSuggestPlace}
                       accessibilityRole="button"
                       accessibilityLabel={strings.suggestions.mapNoResultsButton}
-                      style={{ marginTop: spacing.xs, alignItems: 'center', padding: spacing.xs }}
+                      style={{ marginTop: spacing.xs, alignItems: 'center', padding: spacing.xs, opacity: isRestricted ? 0.4 : 1 }}
                     >
                       <Text
                         style={{
@@ -961,10 +968,10 @@ export function MapScreenContent() {
                     ) : (
                       <TouchableOpacity
                         activeOpacity={0.7}
-                        onPress={() => router.push('/suggest-place' as Href)}
+                        onPress={handleSuggestPlace}
                         accessibilityRole="button"
                         accessibilityLabel={strings.suggestions.mapNoResultsButton}
-                        style={{ alignItems: 'center', padding: spacing.xs }}
+                        style={{ alignItems: 'center', padding: spacing.xs, opacity: isRestricted ? 0.4 : 1 }}
                       >
                         <Text
                           style={{
@@ -1132,10 +1139,10 @@ export function MapScreenContent() {
                     ) : (
                       <TouchableOpacity
                         activeOpacity={0.7}
-                        onPress={() => router.push('/suggest-place' as Href)}
+                        onPress={handleSuggestPlace}
                         accessibilityRole="button"
                         accessibilityLabel={strings.suggestions.mapNoResultsButton}
-                        style={{ marginTop: spacing.sm, alignItems: 'center', padding: spacing.xs }}
+                        style={{ marginTop: spacing.sm, alignItems: 'center', padding: spacing.xs, opacity: isRestricted ? 0.4 : 1 }}
                       >
                         <Text
                           style={{
@@ -1203,10 +1210,10 @@ export function MapScreenContent() {
                   ) : (
                     <TouchableOpacity
                       activeOpacity={0.7}
-                      onPress={() => router.push('/suggest-place' as Href)}
+                      onPress={handleSuggestPlace}
                       accessibilityRole="button"
                       accessibilityLabel={strings.suggestions.mapNoResultsButton}
-                      style={{ marginTop: spacing.md, alignItems: 'center', padding: spacing.xs }}
+                      style={{ marginTop: spacing.md, alignItems: 'center', padding: spacing.xs, opacity: isRestricted ? 0.4 : 1 }}
                     >
                       <Text
                         style={{

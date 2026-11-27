@@ -50,6 +50,8 @@ export const ReportListItem = memo(function ReportListItem({
         return { bg: '#FFF3E0', text: '#E65100', border: '#FFE0B2' };
       case 'reviewing':
         return { bg: '#E3F2FD', text: '#1565C0', border: '#BBDEFB' };
+      case 'actioned':
+        return { bg: '#E8F5E9', text: '#2E7D32', border: '#C8E6C9' };
       case 'dismissed':
         return { bg: '#ECEFF1', text: '#546E7A', border: '#CFD8DC' };
       default:

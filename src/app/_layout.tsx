@@ -12,6 +12,7 @@ import {
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { SessionProvider, useSession } from '@/features/auth';
 import { useChatRealtime } from '@/features/chat';
+import { NoticePopup } from '@/features/moderation';
 import { consumePendingDeepLink } from '@/features/share';
 import { setupOnlineManager } from '@/lib/online-manager';
 import { ThemeProvider, useTheme } from '@/theme';
@@ -78,6 +79,7 @@ function RootNavigation({ fontsLoaded }: { fontsLoaded: boolean }) {
   return (
     <>
       <StatusBar style={isDark ? 'light' : 'dark'} />
+      <NoticePopup />
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />
@@ -105,6 +107,7 @@ function RootNavigation({ fontsLoaded }: { fontsLoaded: boolean }) {
         <Stack.Screen name="owner" options={{ headerShown: false }} />
         <Stack.Screen name="edit-profile" options={{ headerShown: false }} />
         <Stack.Screen name="settings/index" options={{ headerShown: false }} />
+        <Stack.Screen name="settings/notices" options={{ headerShown: false }} />
         <Stack.Screen name="settings/delete-account" options={{ headerShown: false }} />
         <Stack.Screen name="settings/blocked" options={{ headerShown: false }} />
         <Stack.Screen name="conversation/[id]" options={{ headerShown: false }} />

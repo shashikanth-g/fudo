@@ -42,6 +42,15 @@ export interface ColorPalette {
   storyScrim: string;
   storyTextOnMedia: string;
   storyTextOnMediaMuted: string;
+  restrictionBannerBg: string;
+  restrictionBannerBorder: string;
+  restrictionBannerText: string;
+  warningChipBg: string;
+  warningChipBorder: string;
+  warningChipText: string;
+  dangerChipBg: string;
+  dangerChipBorder: string;
+  dangerChipText: string;
 }
 
 export const pizzaPalette = {
@@ -97,6 +106,15 @@ export const lightColors: ColorPalette = {
   storyScrim: 'rgba(0, 0, 0, 0.55)',
   storyTextOnMedia: '#FFFFFF',
   storyTextOnMediaMuted: 'rgba(255, 255, 255, 0.78)',
+  restrictionBannerBg: '#FFF3E0',
+  restrictionBannerBorder: '#FFE0B2',
+  restrictionBannerText: '#E65100',
+  warningChipBg: '#FFF8E1',
+  warningChipBorder: '#FFECB3',
+  warningChipText: '#F57F17',
+  dangerChipBg: '#FFEBEE',
+  dangerChipBorder: '#FFCDD2',
+  dangerChipText: '#C62828',
 };
 
 export const darkColors: ColorPalette = {
@@ -143,6 +161,15 @@ export const darkColors: ColorPalette = {
   storyScrim: 'rgba(0, 0, 0, 0.65)',
   storyTextOnMedia: '#FFFFFF',
   storyTextOnMediaMuted: 'rgba(255, 255, 255, 0.78)',
+  restrictionBannerBg: '#3E2412',
+  restrictionBannerBorder: '#5D3318',
+  restrictionBannerText: '#FFB74D',
+  warningChipBg: '#362E14',
+  warningChipBorder: '#55461B',
+  warningChipText: '#FFE082',
+  dangerChipBg: '#371A1A',
+  dangerChipBorder: '#582424',
+  dangerChipText: '#EF9A9A',
 };
 
 export const spacing = {

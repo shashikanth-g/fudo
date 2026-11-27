@@ -16,6 +16,7 @@ import { InfiniteData, useQueryClient } from '@tanstack/react-query';
 import { chatName, strings } from '@/config';
 import { useSession } from '@/features/auth';
 import { useOnlineStatus } from '@/features/map/hooks';
+import { RestrictionBanner, useMyRestriction } from '@/features/moderation';
 import { NotificationBell } from '@/features/notifications/components/notification-bell';
 import {
   StoriesBar,
@@ -48,6 +49,7 @@ export function ChatScreenContent() {
   const queryClient = useQueryClient();
   const { user } = useSession();
   const userId = user?.id;
+  const { refetch: refetchRestriction } = useMyRestriction();
 
   const {
     data,
@@ -64,6 +66,7 @@ export function ChatScreenContent() {
     useCallback(() => {
       setIsScreenFocused(true);
       void refetch();
+      void refetchRestriction();
       if (userId) {
         void queryClient.invalidateQueries({
           queryKey: STORY_FEED_QUERY_KEY(userId),
@@ -87,7 +90,7 @@ export function ChatScreenContent() {
       return () => {
         setIsScreenFocused(false);
       };
-    }, [refetch, queryClient, userId])
+    }, [refetch, refetchRestriction, queryClient, userId])
   );
 
 
@@ -492,6 +495,9 @@ export function ChatScreenContent() {
           <NotificationBell />
         </View>
       </View>
+
+      {/* Restriction Banner */}
+      <RestrictionBanner />
 
       {/* Offline Banner */}
       {!isOnline && (

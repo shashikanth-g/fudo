@@ -1,4 +1,29 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import { PLACE_TYPE_LABELS, PRICE_TIER_LABELS, strings } from '@/config';
+import { useProfile, useSession } from '@/features/auth';
+import { SendInChatSheet, useSendInChat } from '@/features/chat';
+import {
+  FavouriteButton,
+  FavouriteSheet,
+  useFavouriteMap,
+  useRemoveFavourite,
+  useSaveFavourite,
+} from '@/features/favourites';
+import { useOnlineStatus } from '@/features/map/hooks';
+import { useMyRestriction } from '@/features/moderation';
+import { ReportSheet, ReportTarget } from '@/features/reports';
+import { PhotoThumbnail, PhotoViewer, useMyReview } from '@/features/reviews';
+import { ShareSheet, useShare } from '@/features/share';
+import { PlaceStoryPill } from '@/features/stories';
+import { useTheme } from '@/theme';
+import {
+  FavouriteListType,
+  GetPlaceReviewsResult,
+  PlaceTimings,
+} from '@/types/database';
+import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { Href, useRouter } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -13,30 +38,6 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Image } from 'expo-image';
-import { Href, useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import { PLACE_TYPE_LABELS, PRICE_TIER_LABELS, strings } from '@/config';
-import { useProfile, useSession } from '@/features/auth';
-import { useOnlineStatus } from '@/features/map/hooks';
-import { ReportSheet, ReportTarget } from '@/features/reports';
-import { useTheme } from '@/theme';
-import {
-  FavouriteButton,
-  FavouriteSheet,
-  useFavouriteMap,
-  useRemoveFavourite,
-  useSaveFavourite,
-} from '@/features/favourites';
-import {
-  FavouriteListType,
-  GetPlaceReviewsResult,
-  PlaceTimings,
-} from '@/types/database';
-import { PhotoThumbnail, PhotoViewer, useMyReview } from '@/features/reviews';
-import { SendInChatSheet, useSendInChat } from '@/features/chat';
-import { ShareSheet, useShare } from '@/features/share';
-import { PlaceStoryPill } from '@/features/stories';
 import { usePlaceDetails, usePlaceDishes, usePlaceReviews } from '../hooks';
 import { Chip } from './chip';
 import { PlaceProfileSkeleton } from './place-profile-skeleton';
@@ -78,6 +79,7 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
   const insets = useSafeAreaInsets();
   const isOnline = useOnlineStatus();
   const { colors, radius, spacing, typography } = useTheme();
+  const { checkRestrictedAction } = useMyRestriction();
 
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -146,8 +148,9 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
   }, [refetchDetails, refetchDishes, refetchReviews, refetchMyReview]);
 
   const handleOpenReview = useCallback(() => {
+    if (checkRestrictedAction()) return;
     router.push(`/place/${id}/review`);
-  }, [id, router]);
+  }, [checkRestrictedAction, id, router]);
 
   const handleNavigate = useCallback(async () => {
     if (!place || place.place_lat == null || place.place_lng == null) {
@@ -760,15 +763,15 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
                   place.diet_type === 'veg'
                     ? strings.place.veg
                     : place.diet_type === 'non_veg'
-                    ? strings.place.nonVeg
-                    : strings.place.both
+                      ? strings.place.nonVeg
+                      : strings.place.both
                 }
                 variant={
                   place.diet_type === 'veg'
                     ? 'success'
                     : place.diet_type === 'non_veg'
-                    ? 'danger'
-                    : 'default'
+                      ? 'danger'
+                      : 'default'
                 }
               />
             ) : null}
@@ -1107,36 +1110,36 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
                   place.timings.days.length === 0 ||
                   !place.timings.open ||
                   !place.timings.close) &&
-                  place.is_mine
+                place.is_mine
               ) && (
-                <TouchableOpacity
-                  activeOpacity={0.8}
-                  onPress={() => {
-                    router.push(`/owner/manage/${place.id}?tab=hours` as never);
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel={strings.owner.myPlaces.addHoursButton}
-                  style={{
-                    backgroundColor: colors.primaryMuted,
-                    borderColor: colors.primary,
-                    borderWidth: 1,
-                    borderRadius: radius.sm,
-                    paddingHorizontal: spacing.sm,
-                    paddingVertical: spacing.xs - 2,
-                    marginLeft: spacing.sm,
-                  }}
-                >
-                  <Text
+                  <TouchableOpacity
+                    activeOpacity={0.8}
+                    onPress={() => {
+                      router.push(`/owner/manage/${place.id}?tab=hours` as never);
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={strings.owner.myPlaces.addHoursButton}
                     style={{
-                      color: colors.primary,
-                      fontFamily: typography.fontFamily.semiBold,
-                      fontSize: typography.sizes.xs,
+                      backgroundColor: colors.primaryMuted,
+                      borderColor: colors.primary,
+                      borderWidth: 1,
+                      borderRadius: radius.sm,
+                      paddingHorizontal: spacing.sm,
+                      paddingVertical: spacing.xs - 2,
+                      marginLeft: spacing.sm,
                     }}
                   >
-                    {strings.owner.myPlaces.addHoursButton}
-                  </Text>
-                </TouchableOpacity>
-              )}
+                    <Text
+                      style={{
+                        color: colors.primary,
+                        fontFamily: typography.fontFamily.semiBold,
+                        fontSize: typography.sizes.xs,
+                      }}
+                    >
+                      {strings.owner.myPlaces.addHoursButton}
+                    </Text>
+                  </TouchableOpacity>
+                )}
             </View>
           </View>
 

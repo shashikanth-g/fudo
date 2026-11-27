@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { strings } from '@/config';
+import { useMyRestriction } from '@/features/moderation';
 import { useTheme } from '@/theme';
 
 interface ChatInputProps {
@@ -31,12 +32,14 @@ export const ChatInput = memo(function ChatInput({
 }: ChatInputProps) {
   const { colors, typography, spacing, radius } = useTheme();
   const [text, setText] = useState('');
+  const { isRestricted, checkRestrictedAction } = useMyRestriction();
 
   const trimmed = text.trim();
   const canSend = !disabled && !isSending && trimmed.length > 0 && trimmed.length <= 2000;
   const showCounter = text.length > 1800;
 
   const handleSend = useCallback(async () => {
+    if (checkRestrictedAction()) return;
     if (!canSend) return;
     const toSend = trimmed;
     try {
@@ -45,7 +48,12 @@ export const ChatInput = memo(function ChatInput({
     } catch {
       // Keep text intact so user does not lose message
     }
-  }, [canSend, trimmed, onSend]);
+  }, [checkRestrictedAction, canSend, trimmed, onSend]);
+
+  const handlePressVote = useCallback(() => {
+    if (checkRestrictedAction()) return;
+    onPressVote?.();
+  }, [checkRestrictedAction, onPressVote]);
 
   if (disabled && disabledMessage) {
     return (
@@ -109,7 +117,7 @@ export const ChatInput = memo(function ChatInput({
         {onPressVote && (
           <TouchableOpacity
             activeOpacity={0.7}
-            onPress={onPressVote}
+            onPress={handlePressVote}
             disabled={disabled || isSending}
             accessibilityRole="button"
             accessibilityLabel={strings.chat.startVoteButton}
@@ -118,13 +126,14 @@ export const ChatInput = memo(function ChatInput({
               {
                 borderRadius: radius.full,
                 marginRight: spacing.xs,
+                opacity: isRestricted ? 0.4 : 1,
               },
             ]}
           >
             <Ionicons
               name="podium-outline"
               size={22}
-              color={disabled ? colors.textMuted : colors.primary}
+              color={disabled || isRestricted ? colors.textMuted : colors.primary}
             />
           </TouchableOpacity>
         )}
@@ -155,16 +164,17 @@ export const ChatInput = memo(function ChatInput({
         <TouchableOpacity
           activeOpacity={0.75}
           onPress={handleSend}
-          disabled={!canSend}
+          disabled={!canSend && !isRestricted}
           accessibilityRole="button"
           accessibilityLabel={strings.chat.send}
-          accessibilityState={{ disabled: !canSend }}
+          accessibilityState={{ disabled: !canSend && !isRestricted }}
           style={[
             styles.sendButton,
             {
-              backgroundColor: canSend ? colors.primary : colors.surfaceSubtle,
+              backgroundColor: canSend && !isRestricted ? colors.primary : colors.surfaceSubtle,
               borderRadius: radius.full,
               marginLeft: spacing.sm,
+              opacity: isRestricted ? 0.4 : 1,
             },
           ]}
         >

@@ -2,6 +2,7 @@ import { Button, SegmentedControl, StatusChip } from '@/components';
 import { PLACE_TYPE_LABELS, strings } from '@/config';
 import { useProfile, useSession } from '@/features/auth';
 import { useMyClaims } from '@/features/claims';
+import { useMyRestriction } from '@/features/moderation';
 import { useRefreshHandler } from '@/lib/refresh';
 import { useTheme } from '@/theme';
 import { MyClaimItem, MyPlaceItem } from '@/types/database';
@@ -42,8 +43,14 @@ export function MyPlacesScreen() {
   const { data: profile } = useProfile();
   const isOwnerAccount = profile?.account_type === 'owner';
   const { colors, radius, spacing, typography } = useTheme();
+  const { isRestricted, checkRestrictedAction } = useMyRestriction();
 
   const [activeTab, setActiveTab] = useState<TabType>('submitted');
+
+  const handleAddPlace = () => {
+    if (checkRestrictedAction()) return;
+    router.push('/add-place' as Href);
+  };
 
   const {
     places,
@@ -360,10 +367,10 @@ export function MyPlacesScreen() {
         {isOwnerAccount ? (
           <TouchableOpacity
             activeOpacity={0.7}
-            onPress={() => router.push('/add-place' as Href)}
+            onPress={handleAddPlace}
             accessibilityRole="button"
             accessibilityLabel={strings.myPlaces.addPlaceButton}
-            style={styles.addBtn}
+            style={[styles.addBtn, { opacity: isRestricted ? 0.4 : 1 }]}
           >
             <Ionicons name="add" size={26} color={colors.primary} />
           </TouchableOpacity>
@@ -481,7 +488,7 @@ export function MyPlacesScreen() {
                 {isOwnerAccount && (
                   <Button
                     title={strings.myPlaces.addPlaceButton}
-                    onPress={() => router.push('/add-place' as Href)}
+                    onPress={handleAddPlace}
                     variant="primary"
                   />
                 )}

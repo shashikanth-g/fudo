@@ -14,6 +14,7 @@ import { Href, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button, TextField } from '@/components';
 import { strings } from '@/config';
+import { useMyRestriction } from '@/features/moderation';
 import { useTheme } from '@/theme';
 import { useSuggestPlace } from '../hooks/use-suggest-place';
 
@@ -21,6 +22,7 @@ export function SuggestPlaceScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { colors, radius, spacing, typography } = useTheme();
+  const { checkRestrictedAction } = useMyRestriction();
 
   const [name, setName] = useState('');
   const [area, setArea] = useState('');
@@ -54,6 +56,7 @@ export function SuggestPlaceScreen() {
   };
 
   const handleSubmit = async () => {
+    if (checkRestrictedAction()) return;
     setSubmitError(null);
     if (!validate()) {
       return;

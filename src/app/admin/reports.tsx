@@ -54,6 +54,7 @@ export default function AdminReportsScreen() {
   const statusTabs: { label: string; value: StatusFilter }[] = [
     { label: strings.reports.admin.openTab, value: 'open' },
     { label: strings.reports.admin.reviewingTab, value: 'reviewing' },
+    { label: strings.reports.admin.actionedTab, value: 'actioned' },
     { label: strings.reports.admin.dismissedTab, value: 'dismissed' },
     { label: strings.reports.admin.allTab, value: 'all' },
   ];

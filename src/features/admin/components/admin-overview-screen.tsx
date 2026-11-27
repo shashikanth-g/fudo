@@ -12,6 +12,7 @@ import { Href, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Button } from '@/components';
 import { strings } from '@/config';
+import { useAdminOpenAppealCount } from '@/features/moderation';
 import { useAdminOpenReportCount } from '@/features/reports';
 import { useRefreshHandler } from '@/lib/refresh';
 import { useTheme } from '@/theme';
@@ -36,6 +37,7 @@ export function AdminOverviewScreen() {
 
   const { data: newSuggestionsCount } = useAdminNewSuggestionsCount();
   const { data: openReportsCount } = useAdminOpenReportCount();
+  const { data: openAppealsCount } = useAdminOpenAppealCount();
 
   const navItems = [
     {
@@ -43,6 +45,12 @@ export function AdminOverviewScreen() {
       icon: 'flag-outline' as const,
       route: '/admin/reports' as Href,
       badge: openReportsCount,
+    },
+    {
+      title: strings.moderation.admin.appealsNav,
+      icon: 'shield-checkmark-outline' as const,
+      route: '/admin/appeals' as Href,
+      badge: openAppealsCount,
     },
     {
       title: strings.admin.overview.navPendingPlaces,
