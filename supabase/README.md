@@ -45,6 +45,9 @@ Execute the SQL files in `supabase/migrations/` in the following numerical order
 | **31** | [`031_read_receipts.sql`](./migrations/031_read_receipts.sql)                     | Read receipts & unread audit: `get_conversation_reads` RPC returning read timestamps (`last_read_at`) for other active members in a conversation (excluding pending, declined, and left members), audit confirming unified unread message rule across `mark_conversation_read`, `get_conversations`, and `get_unread_chat_count`. |
 | **32** | [`032_owner_stories.sql`](./migrations/032_owner_stories.sql)                     | Owner stories (public place stories): `audience` ('followers', 'public') and `label` ('special', 'fresh', 'offer', 'notice') on `stories`, private helper `story_is_visible` (per-story visibility), recreated `get_user_stories` (with audience and label) and `mark_story_viewed`, and RPCs (`create_owner_story`, `get_nearby_owner_stories`, `get_places_story_status`). |
 | **33** | [`033_fix_owner_stories_aggregates.sql`](./migrations/033_fix_owner_stories_aggregates.sql) | Fix PostgreSQL aggregate error: replaces invalid `max(uuid)` in `get_nearby_owner_stories` and `get_places_story_status` with deterministic `(array_agg(col order by created_at desc, story_id desc))[1]`. |
+| **34** | [`035_reports.sql`](./migrations/035_reports.sql)                                   | User reports & content moderation: `reports` table (RLS on, no client policies), rate limiting (20/day), content snapshots, and RPCs (`report_content`, `admin_list_reports`, `admin_set_report_status`, `admin_open_report_count`). |
+| **35** | [`036_moderation.sql`](./migrations/036_moderation.sql)                             | Moderation actions, user sanctions, notices, appeals & restriction enforcement triggers: `moderation_actions`, `user_sanctions`, `moderation_notices`, `appeals` tables, `enforce_not_restricted_trigger` on content tables, admin action RPCs, notice management RPCs, and user appeal RPC. |
+
 
 
 
@@ -1583,6 +1586,72 @@ Migration `035_reports.sql` introduces the foundational reporting and content mo
   - *(Note: The status `'actioned'` is reserved for direct content removal actions in the subsequent migration).*
 - **`admin_open_report_count()`**:
   - Returns the real-time count of pending reports with status `'open'` for admin navigation badges.
+
+---
+
+## 🛡️ Moderation Actions, Sanctions, Notices & Appeals (Migration 036)
+
+Migration `036_moderation.sql` implements the full enforcement and resolution suite for community safety:
+
+### 1. Schema & Isolation
+- **`public.moderation_actions`**:
+  - Audit log for all moderator interventions: action (`'hide'`, `'remove'`, `'warn'`, `'suspend'`, `'ban'`), target type, target id, target user id, reason, notes, snapshot jsonb, and linked report.
+- **`public.user_sanctions`**:
+  - Active and historical user sanctions: kind (`'suspension'`, `'ban'`), reason, message, starts_at, ends_at, revoked_at, revoked_by.
+- **`public.moderation_notices`**:
+  - User-facing moderation notices: kind (`'warning'`, `'content_removed'`, `'suspension'`, `'ban'`, `'sanction_lifted'`, `'appeal_result'`), title, body, content summary, read_at.
+- **`public.appeals`**:
+  - Formal appeals submitted by users against moderation actions (enforces unique appeal per user per action): message (10-500 chars), status (`'open'`, `'upheld'`, `'overturned'`), admin note, resolved_by, resolved_at.
+- **Security & RLS**:
+  - Row Level Security (RLS) is enabled on all 4 tables with **NO direct client policies**. All access is mediated through `SECURITY DEFINER` functions with `search_path = ''`. Permissions are strictly revoked from `public`, `anon`, and `authenticated`.
+
+### 2. Admin Moderation Tools
+- **`admin_moderate_content(p_report_id, p_action, p_reason, p_note)`**:
+  - Executes content actions (`'hide'` or `'remove'`) on reported posts, comments, stories, messages, reviews, or places.
+  - Updates target content status, captures content snapshot, records `moderation_actions` and `admin_actions`, marks linked reports as `'actioned'`, and dispatches an official `moderation_notice` to the author.
+- **`admin_warn_user(p_user_id, p_reason, p_message, p_report_id)`**:
+  - Issues a formal warning notice without account restrictions.
+- **`admin_suspend_user(p_user_id, p_days, p_reason, p_message, p_report_id)`**:
+  - Suspends a user for 1 to 365 days. Active sanctions block new content creation via triggers.
+- **`admin_ban_user(p_user_id, p_reason, p_message, p_report_id)`**:
+  - Permanently bans an abusive account (`ends_at = null`).
+- **`admin_lift_sanction(p_sanction_id, p_note)`**:
+  - Manually lifts an active suspension or ban, immediately restoring content creation capabilities, and notifies the user with a `sanction_lifted` notice.
+- **`admin_user_moderation_summary(p_user_id)`**:
+  - Summarizes a user's infraction history (warnings, removals, suspensions, bans) and active sanction status.
+- **`admin_list_appeals(p_status, p_page_size, p_page_offset)`**:
+  - Returns paginated user appeals with author profile, moderation action context, and original content summary.
+- **`admin_open_appeal_count()`**:
+  - Returns the count of pending appeals (`status = 'open'`) for admin badges.
+- **`admin_resolve_appeal(p_appeal_id, p_decision, p_note)`**:
+  - Decides an appeal (`'upheld'` or `'overturned'`). If overturned, the associated user sanction is automatically revoked and posting rights restored. Dispatches an `appeal_result` notice with moderator notes.
+
+### 3. User Restriction & Notices
+- **`get_my_restriction()`**:
+  - Queries active sanctions for the signed-in user. If suspended or banned, returns the sanction kind, expiration time (`ends_at`), and reason message.
+- **`get_my_notices(p_page_size, p_page_offset)`**:
+  - Lists the user's moderation notices along with appeal eligibility (`can_appeal = true` within 14 days of action) and status.
+- **`get_unread_notice_count()`**:
+  - Real-time counter of unread notices for in-app badge indicators.
+- **`mark_notices_read(p_ids)`**:
+  - Marks specified or all moderation notices as read.
+- **`submit_appeal(p_notice_id, p_message)`**:
+  - Allows an author to appeal an actioned content removal, warning, or sanction once within 14 days of occurrence.
+
+### 4. Enforcement Triggers (`enforce_not_restricted_trigger`)
+- Implemented as a `BEFORE INSERT` trigger on all content creation tables:
+  - `public.posts` (`user_id`)
+  - `public.post_comments` (`user_id`)
+  - `public.messages` (`sender_id`, skips `kind = 'system'`)
+  - `public.stories` (`user_id`)
+  - `public.reviews` (`user_id`)
+  - `public.place_suggestions` (`user_id`)
+  - `public.places` (`created_by`, skips seed places where `created_by is null`)
+- **Behavior for Suspended or Banned Users**:
+  - **BLOCKED**: Cannot create posts, post comments, send user chat messages, post stories, write reviews, suggest places, or add new places.
+  - **ALLOWED**: Can continue reading feeds, places, reviews, comments, and messages; can delete their own existing content or account; can leave groups; can block users; can submit reports; and can view notices and file appeals.
+- **Bypass**:
+  - The check safely bypasses for service role / SQL Editor operations (`coalesce(auth.role(), '') in ('', 'service_role')`) and verified admins (`public.is_admin()`).
 
 ---
 

@@ -1639,6 +1639,204 @@ export interface AdminSetReportStatusParams {
   p_note?: string | null;
 }
 
+/**
+ * 036_moderation.sql Types
+ */
+
+export type ModerationActionKind = 'hide' | 'remove' | 'warn' | 'suspend' | 'ban';
+export type UserSanctionKind = 'suspension' | 'ban';
+export type ModerationNoticeKind =
+  | 'warning'
+  | 'content_removed'
+  | 'suspension'
+  | 'ban'
+  | 'sanction_lifted'
+  | 'appeal_result';
+export type AppealStatus = 'open' | 'upheld' | 'overturned';
+
+export interface ModerationActionRow {
+  id: string;
+  report_id: string | null;
+  admin_id: string | null;
+  action: ModerationActionKind;
+  target_type: ReportTargetType | string;
+  target_id: string | null;
+  target_user_id: string | null;
+  reason: ReportReason | string;
+  note: string | null;
+  snapshot: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface ModerationActionsTable {
+  Row: ModerationActionRow;
+  Insert: never;
+  Update: never;
+}
+
+export interface UserSanctionRow {
+  id: string;
+  user_id: string;
+  kind: UserSanctionKind;
+  reason: ReportReason | string;
+  message: string;
+  starts_at: string;
+  ends_at: string | null;
+  action_id: string | null;
+  revoked_at: string | null;
+  revoked_by: string | null;
+  created_at: string;
+}
+
+export interface UserSanctionsTable {
+  Row: UserSanctionRow;
+  Insert: never;
+  Update: never;
+}
+
+export interface ModerationNoticeRow {
+  id: string;
+  user_id: string;
+  kind: ModerationNoticeKind;
+  title: string;
+  body: string;
+  content_summary: string | null;
+  action_id: string | null;
+  read_at: string | null;
+  created_at: string;
+}
+
+export interface ModerationNoticesTable {
+  Row: ModerationNoticeRow;
+  Insert: never;
+  Update: never;
+}
+
+export interface AppealRow {
+  id: string;
+  user_id: string;
+  action_id: string;
+  message: string;
+  status: AppealStatus;
+  admin_note: string | null;
+  resolved_by: string | null;
+  resolved_at: string | null;
+  created_at: string;
+}
+
+export interface AppealsTable {
+  Row: AppealRow;
+  Insert: never;
+  Update: never;
+}
+
+export interface AdminModerateContentParams {
+  p_report_id: string;
+  p_action: 'hide' | 'remove' | string;
+  p_reason: ReportReason | string;
+  p_note?: string | null;
+}
+
+export interface AdminWarnUserParams {
+  p_user_id: string;
+  p_reason: ReportReason | string;
+  p_message: string;
+  p_report_id?: string | null;
+}
+
+export interface AdminSuspendUserParams {
+  p_user_id: string;
+  p_days: number;
+  p_reason: ReportReason | string;
+  p_message: string;
+  p_report_id?: string | null;
+}
+
+export interface AdminBanUserParams {
+  p_user_id: string;
+  p_reason: ReportReason | string;
+  p_message: string;
+  p_report_id?: string | null;
+}
+
+export interface AdminLiftSanctionParams {
+  p_sanction_id: string;
+  p_note?: string | null;
+}
+
+export interface AdminUserModerationSummaryResult {
+  warnings: number;
+  removals: number;
+  suspensions: number;
+  bans: number;
+  active_sanction_id: string | null;
+  active_kind: UserSanctionKind | string | null;
+  active_until: string | null;
+}
+
+export interface AdminListAppealsParams {
+  p_status?: AppealStatus | 'all' | string;
+  p_page_size?: number;
+  p_page_offset?: number;
+}
+
+export interface AdminAppealItem {
+  appeal_id: string;
+  status: AppealStatus;
+  message: string;
+  created_at: string;
+  user_id: string;
+  username: string | null;
+  display_name: string | null;
+  action_id: string;
+  action: ModerationActionKind;
+  target_type: ReportTargetType | string;
+  reason: ReportReason | string;
+  target_summary: string | null;
+  action_created_at: string;
+  admin_note: string | null;
+}
+
+export interface AdminResolveAppealParams {
+  p_appeal_id: string;
+  p_decision: 'upheld' | 'overturned' | string;
+  p_note: string;
+}
+
+export interface GetMyRestrictionResult {
+  sanction_id: string;
+  kind: UserSanctionKind;
+  ends_at: string | null;
+  message: string;
+}
+
+export interface GetMyNoticesParams {
+  p_page_size?: number;
+  p_page_offset?: number;
+}
+
+export interface MyNoticeItem {
+  notice_id: string;
+  kind: ModerationNoticeKind;
+  title: string;
+  body: string;
+  content_summary: string | null;
+  created_at: string;
+  is_read: boolean;
+  can_appeal: boolean;
+  appeal_status: AppealStatus | null;
+}
+
+export interface MarkNoticesReadParams {
+  p_ids?: string[] | null;
+}
+
+export interface SubmitAppealParams {
+  p_notice_id: string;
+  p_message: string;
+}
+
+
 
 
 
