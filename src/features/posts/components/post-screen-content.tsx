@@ -150,6 +150,7 @@ export const PostScreenContent = memo(function PostScreenContent({
     openSendInChat({
       kind: 'post',
       postId: post.id,
+      placeId: post.place_id,
       preview: {
         title: post.dish_name || post.places?.name || 'Post',
         subtitle: post.dish_name ? post.places?.name : undefined,
@@ -164,6 +165,7 @@ export const PostScreenContent = memo(function PostScreenContent({
       id: post.id,
       dishName: post.dish_name,
       placeName: post.places?.name,
+      placeId: post.place_id,
     });
   }, [post, sharePost]);
 

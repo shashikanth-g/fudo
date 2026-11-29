@@ -51,6 +51,11 @@ export interface ColorPalette {
   dangerChipBg: string;
   dangerChipBorder: string;
   dangerChipText: string;
+  chartBar: string;
+  chartBarHighlight: string;
+  chartBarBg: string;
+  trendPositive: string;
+  trendNegative: string;
 }
 
 export const pizzaPalette = {
@@ -115,6 +120,11 @@ export const lightColors: ColorPalette = {
   dangerChipBg: '#FFEBEE',
   dangerChipBorder: '#FFCDD2',
   dangerChipText: '#C62828',
+  chartBar: '#DCD4CC',
+  chartBarHighlight: '#F26B1D',
+  chartBarBg: '#F4EFEA',
+  trendPositive: '#2E7D32',
+  trendNegative: '#D32F2F',
 };
 
 export const darkColors: ColorPalette = {
@@ -170,6 +180,11 @@ export const darkColors: ColorPalette = {
   dangerChipBg: '#371A1A',
   dangerChipBorder: '#582424',
   dangerChipText: '#EF9A9A',
+  chartBar: '#3D3630',
+  chartBarHighlight: '#F26B1D',
+  chartBarBg: '#26221E',
+  trendPositive: '#4CAF50',
+  trendNegative: '#EF5350',
 };
 
 export const spacing = {

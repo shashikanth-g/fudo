@@ -35,4 +35,4 @@ export interface UpdateMyPlaceParams {
   cover_url?: string | null;
 }
 
-export type ManagePlaceTab = 'details' | 'hours' | 'dishes' | 'reviews';
+export type ManagePlaceTab = 'details' | 'hours' | 'dishes' | 'reviews' | 'insights';

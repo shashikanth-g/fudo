@@ -1,4 +1,4 @@
-import React, { memo } from 'react';
+import React, { memo, useMemo } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -11,6 +11,7 @@ import {
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { Href, useRouter } from 'expo-router';
 import { strings } from '@/config';
+import { OwnerInsightsOverviewRow, useOwnerInsightsOverview } from '@/features/insights';
 import { useRefreshHandler } from '@/lib/refresh';
 import { useTheme } from '@/theme';
 import { GetMyOwnedPlacesResult } from '@/types/database';
@@ -30,7 +31,22 @@ export const OwnerPlacesScreen = memo(function OwnerPlacesScreen() {
     isRefetching,
   } = useMyOwnedPlaces();
 
-  const handleRefresh = useRefreshHandler(refetch);
+  const {
+    places: insightsPlaces = [],
+    refetch: refetchInsights,
+  } = useOwnerInsightsOverview(7);
+
+  const insightsMap = useMemo(() => {
+    const map = new Map<string, OwnerInsightsOverviewRow>();
+    for (const p of insightsPlaces) {
+      map.set(p.place_id, p);
+    }
+    return map;
+  }, [insightsPlaces]);
+
+  const handleRefresh = useRefreshHandler(async () => {
+    await Promise.all([refetch(), refetchInsights()]);
+  });
 
   const handlePlacePress = (place: GetMyOwnedPlacesResult) => {
     router.push(`/owner/manage/${place.id}` as never);
@@ -124,7 +140,11 @@ export const OwnerPlacesScreen = memo(function OwnerPlacesScreen() {
         data={places}
         keyExtractor={item => item.id}
         renderItem={({ item }) => (
-          <OwnerPlaceCard place={item} onPress={() => handlePlacePress(item)} />
+          <OwnerPlaceCard
+            place={item}
+            overview={insightsMap.get(item.id)}
+            onPress={() => handlePlacePress(item)}
+          />
         )}
         contentContainerStyle={[
           styles.listContent,

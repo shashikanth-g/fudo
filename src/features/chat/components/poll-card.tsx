@@ -12,6 +12,7 @@ import {
 import { Href, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { strings } from '@/config';
+import { useTrackPlaceEvent } from '@/features/insights';
 import { useTheme } from '@/theme';
 import { ChatMessageItem } from '@/types/database';
 import { useClosePoll, usePoll, useVotePoll } from '../hooks/use-poll';
@@ -122,10 +123,15 @@ export const PollCard = memo(function PollCard({
     [router]
   );
 
-  const handleNavigate = useCallback((lat: number | null, lng: number | null) => {
+  const { track } = useTrackPlaceEvent();
+
+  const handleNavigate = useCallback((lat: number | null, lng: number | null, placeId?: string | null) => {
+    if (placeId) {
+      track(placeId, 'directions');
+    }
     if (lat == null || lng == null) return;
     void openMapNavigation(lat, lng);
-  }, []);
+  }, [track]);
 
   return (
     <ChatRowErrorBoundary>
@@ -395,7 +401,8 @@ export const PollCard = memo(function PollCard({
                                     onPress={() =>
                                       handleNavigate(
                                         firstWinner.placeLat,
-                                        firstWinner.placeLng
+                                        firstWinner.placeLng,
+                                        firstWinner.placeId
                                       )
                                     }
                                     accessibilityRole="button"

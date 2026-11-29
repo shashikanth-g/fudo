@@ -17,6 +17,7 @@ import { Image } from 'expo-image';
 import { Href, useRouter } from 'expo-router';
 import { strings } from '@/config';
 import { useSession } from '@/features/auth';
+import { PlaceInsightsTab } from '@/features/insights';
 import {
   DietTypeChips,
   PriceTierChips,
@@ -474,6 +475,7 @@ export const ManagePlaceScreen = memo(function ManagePlaceScreen({
     { id: 'hours', label: strings.owner.manage.tabs.hours },
     { id: 'dishes', label: strings.owner.manage.tabs.dishes },
     { id: 'reviews', label: strings.owner.manage.tabs.reviews },
+    { id: 'insights', label: strings.owner.manage.tabs.insights },
   ];
 
   return (
@@ -541,18 +543,21 @@ export const ManagePlaceScreen = memo(function ManagePlaceScreen({
       </View>
 
       {/* Main Tab Content */}
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={[styles.contentContainer, { padding: spacing.lg }]}
-        refreshControl={
-          <RefreshControl
-            refreshing={isPlaceRefetching}
-            onRefresh={handleRefresh}
-            colors={[colors.primary]}
-            tintColor={colors.primary}
-          />
-        }
-      >
+      {activeTab === 'insights' ? (
+        <PlaceInsightsTab placeId={placeId} placeName={place?.name ?? ''} />
+      ) : (
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={[styles.contentContainer, { padding: spacing.lg }]}
+          refreshControl={
+            <RefreshControl
+              refreshing={isPlaceRefetching}
+              onRefresh={handleRefresh}
+              colors={[colors.primary]}
+              tintColor={colors.primary}
+            />
+          }
+        >
         {/* Post Today's Special Action */}
         <TouchableOpacity
           activeOpacity={0.8}
@@ -1515,6 +1520,7 @@ export const ManagePlaceScreen = memo(function ManagePlaceScreen({
           </View>
         )}
       </ScrollView>
+      )}
 
       {/* Add Dish Sheet */}
       <AddDishSheet

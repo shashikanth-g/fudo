@@ -3,6 +3,7 @@ import { STORY_MEDIA_CONFIG, strings } from '@/config';
 import { useSession } from '@/features/auth';
 import { formatTimeAgo } from '@/features/engagement/utils/format-time-ago';
 import { getPlaceDetails } from '@/features/places/api';
+import { useTrackPlaceEvent } from '@/features/insights';
 import { ReportSheet } from '@/features/reports';
 import { useTheme } from '@/theme';
 import { Ionicons } from '@expo/vector-icons';
@@ -121,6 +122,7 @@ export const StoryViewer = memo(function StoryViewer({
   const insets = useSafeAreaInsets();
   const { colors, typography, radius } = useTheme();
   const { user } = useSession();
+  const { track } = useTrackPlaceEvent();
   const myId = user?.id;
   const isMe = myId === userId;
 
@@ -291,6 +293,7 @@ export const StoryViewer = memo(function StoryViewer({
   // Place action: Directions
   const handleDirections = useCallback(async () => {
     if (!currentStory?.place_id) return;
+    track(currentStory.place_id, 'directions');
     setIsHolding(true);
     setIsNavigating(true);
     try {
@@ -317,7 +320,7 @@ export const StoryViewer = memo(function StoryViewer({
       setIsNavigating(false);
       setIsHolding(false);
     }
-  }, [currentStory?.place_id]);
+  }, [currentStory?.place_id, track]);
 
   // Pause determination
   const isPaused =

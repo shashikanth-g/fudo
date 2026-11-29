@@ -9,6 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { strings } from '@/config';
 import { CommentsButton, YumButton } from '@/features/engagement';
 import { useFavouriteMap } from '@/features/favourites';
+import { useTrackPlaceEvent } from '@/features/insights';
 import { useShare } from '@/features/share';
 import { useTheme } from '@/theme';
 import { CravesFeedItem } from '../types';
@@ -35,6 +36,7 @@ export const FeedActionBar = memo(function FeedActionBar({
   const { colors, radius, spacing, typography } = useTheme();
   const { data: favouriteMap } = useFavouriteMap();
   const { sharePost } = useShare();
+  const { track } = useTrackPlaceEvent();
 
   const handleToggle = onToggleYum ?? onToggleLike;
 
@@ -45,8 +47,11 @@ export const FeedActionBar = memo(function FeedActionBar({
   }, [item.place_id, item.place_name, onOpenFavouriteSheet]);
 
   const handleNavigate = useCallback(() => {
+    if (item.place_id) {
+      track(item.place_id, 'directions');
+    }
     void openPlaceDirections(item.place_lat, item.place_lng);
-  }, [item.place_lat, item.place_lng]);
+  }, [item.place_id, item.place_lat, item.place_lng, track]);
 
   const handleShare = useCallback(() => {
     if (onPressShare) {
@@ -56,6 +61,7 @@ export const FeedActionBar = memo(function FeedActionBar({
         id: item.post_id,
         dishName: item.dish_name,
         placeName: item.place_name,
+        placeId: item.place_id,
       });
     }
   }, [item, onPressShare, sharePost]);

@@ -1,19 +1,21 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
+import { Href, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusChip } from '@/components';
 import { PLACE_TYPE_LABELS, strings } from '@/config';
+import { OwnerInsightsOverviewRow } from '@/features/insights';
 import { useTheme } from '@/theme';
 import { GetMyOwnedPlacesResult } from '../types';
 
 export interface OwnerPlaceCardProps {
   place: GetMyOwnedPlacesResult;
   onPress: () => void;
+  overview?: OwnerInsightsOverviewRow | null;
 }
 
-export function OwnerPlaceCard({ place, onPress }: OwnerPlaceCardProps) {
+export function OwnerPlaceCard({ place, onPress, overview }: OwnerPlaceCardProps) {
   const router = useRouter();
   const { colors, radius, spacing, typography } = useTheme();
 
@@ -193,6 +195,55 @@ export function OwnerPlaceCard({ place, onPress }: OwnerPlaceCardProps) {
         </View>
       </View>
 
+      {/* Owner Insights Line: "This week: {views} views, {saves} saves" */}
+      {overview != null && (
+        <TouchableOpacity
+          activeOpacity={0.7}
+          onPress={(e) => {
+            e.stopPropagation();
+            router.push(`/owner/manage/${place.id}?tab=insights` as Href);
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={strings.owner.insights.overviewThisWeek
+            .replace('{views}', String(overview.views ?? 0))
+            .replace('{saves}', String(overview.saves ?? 0))}
+          style={[
+            styles.insightsRow,
+            {
+              backgroundColor: colors.surfaceSubtle,
+              borderRadius: radius.sm,
+              paddingHorizontal: spacing.sm,
+              paddingVertical: 5,
+              marginTop: spacing.xs + 2,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            },
+          ]}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <Ionicons
+              name="analytics-outline"
+              size={13}
+              color={colors.primary}
+              style={{ marginRight: 5 }}
+            />
+            <Text
+              style={{
+                color: colors.textMuted,
+                fontFamily: typography.fontFamily.medium,
+                fontSize: typography.sizes.xs,
+              }}
+            >
+              {strings.owner.insights.overviewThisWeek
+                .replace('{views}', String(overview.views ?? 0))
+                .replace('{saves}', String(overview.saves ?? 0))}
+            </Text>
+          </View>
+          <Ionicons name="chevron-forward" size={12} color={colors.textMuted} />
+        </TouchableOpacity>
+      )}
+
       {!hasTimings && (
         <View
           style={{
@@ -310,4 +361,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   manageLinkText: {},
+  insightsRow: {},
 });

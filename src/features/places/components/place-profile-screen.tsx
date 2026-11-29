@@ -1,6 +1,7 @@
 import { PLACE_TYPE_LABELS, PRICE_TIER_LABELS, strings } from '@/config';
 import { useProfile, useSession } from '@/features/auth';
 import { SendInChatSheet, useSendInChat } from '@/features/chat';
+import { useTrackPlaceEvent } from '@/features/insights';
 import {
   FavouriteButton,
   FavouriteSheet,
@@ -23,7 +24,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Href, useRouter } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -80,6 +81,7 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
   const isOnline = useOnlineStatus();
   const { colors, radius, spacing, typography } = useTheme();
   const { checkRestrictedAction } = useMyRestriction();
+  const { track } = useTrackPlaceEvent();
 
   const [isRefreshing, setIsRefreshing] = useState(false);
 
@@ -90,6 +92,17 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
     isError: isErrorDetails,
     refetch: refetchDetails,
   } = usePlaceDetails(id);
+
+  // Telemetry: 'view' once when place profile finishes loading (ref guard prevents re-renders; skip for own places)
+  const trackedViewPlaceIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (place && place.id && trackedViewPlaceIdRef.current !== place.id) {
+      trackedViewPlaceIdRef.current = place.id;
+      if (!place.is_mine) {
+        track(place.id, 'view');
+      }
+    }
+  }, [place, track]);
 
   const {
     data: dishes = [],
@@ -158,6 +171,9 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
       return;
     }
 
+    // Telemetry: track 'directions' event (never blocks navigation)
+    track(place.id, 'directions');
+
     const lat = place.place_lat;
     const lng = place.place_lng;
     const appleUrl = `http://maps.apple.com/?daddr=${lat},${lng}&dirflg=d`;
@@ -174,7 +190,7 @@ export function PlaceProfileScreen({ id }: PlaceProfileScreenProps) {
     } catch {
       Alert.alert(strings.common.error, strings.place.cannotOpenMap);
     }
-  }, [place]);
+  }, [place, track]);
 
   const [isShareSheetOpen, setIsShareSheetOpen] = useState(false);
   const { sharePlace } = useShare();

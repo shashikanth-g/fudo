@@ -242,6 +242,7 @@ export const CravesScreen = memo(function CravesScreen() {
     openSendInChat({
       kind: 'post',
       postId: activeShareItem.post_id,
+      placeId: activeShareItem.place_id,
       preview: {
         title: activeShareItem.dish_name || activeShareItem.place_name || 'Post',
         subtitle: activeShareItem.dish_name ? activeShareItem.place_name : undefined,
@@ -256,6 +257,7 @@ export const CravesScreen = memo(function CravesScreen() {
       id: activeShareItem.post_id,
       dishName: activeShareItem.dish_name,
       placeName: activeShareItem.place_name,
+      placeId: activeShareItem.place_id,
     });
   }, [activeShareItem, sharePost]);
 

@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { Share } from 'react-native';
 import { strings } from '@/config';
+import { useTrackPlaceEvent } from '@/features/insights';
 import {
   buildPlaceLink,
   buildPostLink,
@@ -11,6 +12,7 @@ export interface SharePostParams {
   id: string;
   dishName?: string | null;
   placeName?: string | null;
+  placeId?: string | null;
 }
 
 export interface SharePlaceParams {
@@ -24,6 +26,8 @@ export interface ShareProfileParams {
 }
 
 export function useShare() {
+  const { track } = useTrackPlaceEvent();
+
   const sharePost = useCallback(async (params: SharePostParams) => {
     const link = buildPostLink(params.id);
     let message = '';
@@ -42,14 +46,17 @@ export function useShare() {
     }
 
     try {
-      await Share.share({
+      const result = await Share.share({
         message,
         url: link,
       });
+      if (result.action === Share.sharedAction && params.placeId) {
+        track(params.placeId, 'share');
+      }
     } catch {
       // User cancelled or share dismissed
     }
-  }, []);
+  }, [track]);
 
   const sharePlace = useCallback(async (params: SharePlaceParams) => {
     const link = buildPlaceLink(params.id);
@@ -58,14 +65,17 @@ export function useShare() {
       .replace('{link}', link);
 
     try {
-      await Share.share({
+      const result = await Share.share({
         message,
         url: link,
       });
+      if (result.action === Share.sharedAction && params.id) {
+        track(params.id, 'share');
+      }
     } catch {
       // User cancelled
     }
-  }, []);
+  }, [track]);
 
   const shareProfile = useCallback(async (params: ShareProfileParams) => {
     const link = buildProfileLink(params.id);

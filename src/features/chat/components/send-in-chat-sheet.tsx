@@ -19,6 +19,7 @@ import { Image } from 'expo-image';
 import { Href, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { strings } from '@/config';
+import { useTrackPlaceEvent } from '@/features/insights';
 import { dedupeById } from '@/lib/dedupe';
 import { useTheme } from '@/theme';
 import { mapShareRecipientError } from '../api';
@@ -56,6 +57,7 @@ export const SendInChatSheet = memo(function SendInChatSheet({
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { colors, radius, spacing, typography } = useTheme();
+  const { track } = useTrackPlaceEvent();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [optionalBody, setOptionalBody] = useState('');
@@ -169,6 +171,10 @@ export const SendInChatSheet = memo(function SendInChatSheet({
       const failedResults = results.filter(r => !r.ok);
       const successfulResults = results.filter(r => r.ok);
 
+      if (successfulResults.length > 0 && target.placeId) {
+        track(target.placeId, 'share');
+      }
+
       if (failedResults.length === 0) {
         // All succeeded!
         onClose();
@@ -226,6 +232,7 @@ export const SendInChatSheet = memo(function SendInChatSheet({
     sentKeys,
     onClose,
     router,
+    track,
   ]);
 
   const handleEndReached = useCallback(() => {
