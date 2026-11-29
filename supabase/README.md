@@ -47,6 +47,7 @@ Execute the SQL files in `supabase/migrations/` in the following numerical order
 | **33** | [`033_fix_owner_stories_aggregates.sql`](./migrations/033_fix_owner_stories_aggregates.sql) | Fix PostgreSQL aggregate error: replaces invalid `max(uuid)` in `get_nearby_owner_stories` and `get_places_story_status` with deterministic `(array_agg(col order by created_at desc, story_id desc))[1]`. |
 | **34** | [`035_reports.sql`](./migrations/035_reports.sql)                                   | User reports & content moderation: `reports` table (RLS on, no client policies), rate limiting (20/day), content snapshots, and RPCs (`report_content`, `admin_list_reports`, `admin_set_report_status`, `admin_open_report_count`). |
 | **35** | [`036_moderation.sql`](./migrations/036_moderation.sql)                             | Moderation actions, user sanctions, notices, appeals & restriction enforcement triggers: `moderation_actions`, `user_sanctions`, `moderation_notices`, `appeals` tables, `enforce_not_restricted_trigger` on content tables, admin action RPCs, notice management RPCs, and user appeal RPC. |
+| **36** | [`037_owner_insights.sql`](./migrations/037_owner_insights.sql)                     | Place telemetry & owner insights analytics: `place_events` table (RLS on, locked down), deduplicated & rate-limited event tracking (`track_place_event`), security-definer helper `can_see_place_insights`, and owner analytics RPCs (`get_place_insights_summary`, `get_place_insights_daily`, `get_place_view_hours`, `get_place_top_posts`, `get_owner_insights_overview`). |
 
 
 
@@ -1652,6 +1653,76 @@ Migration `036_moderation.sql` implements the full enforcement and resolution su
   - **ALLOWED**: Can continue reading feeds, places, reviews, comments, and messages; can delete their own existing content or account; can leave groups; can block users; can submit reports; and can view notices and file appeals.
 - **Bypass**:
   - The check safely bypasses for service role / SQL Editor operations (`coalesce(auth.role(), '') in ('', 'service_role')`) and verified admins (`public.is_admin()`).
+
+---
+
+## 📈 Owner Insights & Place Telemetry (Migration 037)
+
+Migration `037_owner_insights.sql` introduces place interaction telemetry and multi-window analytical metrics for verified business owners:
+
+### 1. Telemetry Table (`public.place_events`)
+- **Structure**:
+  - `id` (uuid, primary key)
+  - `place_id` (uuid references `places.id` on delete cascade)
+  - `viewer_id` (uuid references `profiles.id` on delete set null)
+  - `event` (text check `event in ('view', 'directions', 'share')`)
+  - `created_at` (timestamptz default `now()`)
+- **Security & Privacy**:
+  - Row Level Security (RLS) is enabled with **NO policies and all permissions revoked** from `anon` and `authenticated`.
+  - All writes occur strictly via the `public.track_place_event()` SECURITY DEFINER function.
+  - **Viewer identities are never exposed**: `viewer_id` is recorded solely for deduplication and abuse prevention. Owners and analytical RPCs only see aggregated counts.
+  - **Retention & Maintenance Note**: Telemetry tables accumulate rows quickly. Old `place_events` rows should be cleaned up by a scheduled maintenance job later (e.g., pruning events older than 90 days).
+
+### 2. Event Recording & Deduplication (`track_place_event`)
+- **Signature**: `track_place_event(p_place_id uuid, p_event text) returns void`
+- **Validation & Safe Bailouts**:
+  - Requires signed-in authenticated user (`errcode = '28000'`).
+  - Raises exception `'Invalid event'` if `p_event` is not `'view'`, `'directions'`, or `'share'`.
+  - Silently ignores (returns without writing) if:
+    1. The place does not exist or is not `status = 'approved'`.
+    2. **Owner visits**: Place's `owner_id = auth.uid()` (owners cannot inflate their own metrics).
+    3. **Admin visits**: Internal admin usage (`public.is_admin()`) is excluded.
+    4. **Deduplication window**: The same viewer triggered the same event on the same place within:
+       - **30 minutes** for `'view'`
+       - **5 minutes** for `'directions'` and `'share'`
+    5. **Rate limiting**: The viewer has triggered 300 or more events across the platform within the last hour.
+
+### 3. Owner Access Helper (`can_see_place_insights`)
+- **Signature**: `can_see_place_insights(p_place_id uuid) returns boolean`
+- **Security**:
+  - `STABLE SECURITY DEFINER` with search_path = `''`.
+  - Revoked from `public`, `anon`, and `authenticated` (internal helper only).
+  - Returns `true` only if the place exists and the caller is either the verified `owner_id` or an admin.
+
+### 4. Analytical RPCs
+All insight RPCs require authentication, validate `p_days in (7, 30)` (raising `'Choose 7 or 30 days'`), and verify ownership via `can_see_place_insights` (raising `'Only the place owner can see insights'` with `errcode = '42501'`).
+
+- **`get_place_insights_summary(p_place_id uuid, p_days int default 7)`**:
+  - Returns exactly 10 metric rows comparing the current window `[now() - p_days, now())` against the previous window `[now() - 2*p_days, now() - p_days)`:
+    1. `views`: Total non-deduplicated view events
+    2. `unique_viewers`: Distinct non-null viewers who viewed the place
+    3. `directions`: Directions tap events
+    4. `shares`: Place share events
+    5. `saves`: Added to user favourites (`favourites.place_id`)
+    6. `yums`: Likes on posts tagged to this place (`post_likes` joined on `posts.place_id`)
+    7. `comments`: Active comments on posts of this place (`post_comments.status = 'active'`)
+    8. `reviews`: Reviews written for this place
+    9. `story_views`: Views on stories posted for this place (`story_views` joined on `stories.place_id`)
+    10. `posts`: Active community posts created for this place (`posts.status = 'active'`)
+- **`get_place_insights_daily(p_place_id uuid, p_days int default 7)`**:
+  - Returns daily trends (`day`, `views`, `directions`, `saves`, `yums`) for each of the last `p_days` calendar days in the `Asia/Kolkata` time zone, oldest first.
+  - Generates full calendar date series (zero-filled for quiet days) and buckets timestamps by Kolkata dates.
+- **`get_place_view_hours(p_place_id uuid, p_days int default 7)`**:
+  - Returns exactly 24 rows (`hour` 0 to 23, `views`) in the `Asia/Kolkata` time zone representing hourly distribution of views within the current analytical window.
+- **`get_place_top_posts(p_place_id uuid, p_days int default 7, p_limit int default 5)`**:
+  - Returns active posts for this place that received at least one yum or comment in the current window.
+  - Ordered by `yums_in_period + comments_in_period desc, created_at desc`.
+  - `p_limit` is capped at 10 (defaults to 5).
+  - Fallbacks to `media_urls[1]` if `thumbnail_url` is not set.
+- **`get_owner_insights_overview(p_days int default 7)`**:
+  - Returns a portfolio overview for all approved places owned by the caller (`owner_id = auth.uid()`).
+  - Columns: `place_id`, `place_name`, `place_cover_url`, `views`, `directions`, `saves`, `yums`, `views_previous`.
+  - Ordered by current views descending, then place name ascending. No admin bypass shortcut.
 
 ---
 

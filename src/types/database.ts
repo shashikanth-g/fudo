@@ -1836,6 +1836,115 @@ export interface SubmitAppealParams {
   p_message: string;
 }
 
+// ==============================================================================
+// 037: Owner Insights & Place Telemetry Events
+// ==============================================================================
+
+export type PlaceEventType = 'view' | 'directions' | 'share';
+
+export interface PlaceEventRow {
+  readonly id: string;
+  readonly place_id: string;
+  readonly viewer_id: string | null;
+  readonly event: PlaceEventType;
+  readonly created_at: string;
+}
+
+export interface PlaceEventsTable {
+  Row: PlaceEventRow;
+  Insert: never;
+  Update: never;
+}
+
+export interface TrackPlaceEventParams {
+  p_place_id: string;
+  p_event: PlaceEventType | string;
+}
+
+export interface CanSeePlaceInsightsParams {
+  p_place_id: string;
+}
+
+export type PlaceInsightSummaryMetric =
+  | 'views'
+  | 'unique_viewers'
+  | 'directions'
+  | 'shares'
+  | 'saves'
+  | 'yums'
+  | 'comments'
+  | 'reviews'
+  | 'story_views'
+  | 'posts';
+
+export interface GetPlaceInsightsSummaryParams {
+  p_place_id: string;
+  p_days?: number;
+}
+
+export interface PlaceInsightsSummaryRow {
+  metric: PlaceInsightSummaryMetric | string;
+  current_value: number;
+  previous_value: number;
+}
+
+export interface GetPlaceInsightsDailyParams {
+  p_place_id: string;
+  p_days?: number;
+}
+
+export interface PlaceInsightsDailyRow {
+  day: string; // ISO date 'YYYY-MM-DD' in Asia/Kolkata
+  views: number;
+  directions: number;
+  saves: number;
+  yums: number;
+}
+
+export interface GetPlaceViewHoursParams {
+  p_place_id: string;
+  p_days?: number;
+}
+
+export interface PlaceViewHoursRow {
+  hour: number; // 0 to 23 in Asia/Kolkata
+  views: number;
+}
+
+export interface GetPlaceTopPostsParams {
+  p_place_id: string;
+  p_days?: number;
+  p_limit?: number;
+}
+
+export interface PlaceTopPostRow {
+  post_id: string;
+  media_type: 'photo' | 'video' | string;
+  thumbnail_url: string | null;
+  caption: string | null;
+  dish_name: string | null;
+  author_username: string | null;
+  yums_in_period: number;
+  comments_in_period: number;
+  created_at: string;
+}
+
+export interface GetOwnerInsightsOverviewParams {
+  p_days?: number;
+}
+
+export interface OwnerInsightsOverviewRow {
+  place_id: string;
+  place_name: string;
+  place_cover_url: string | null;
+  views: number;
+  directions: number;
+  saves: number;
+  yums: number;
+  views_previous: number;
+}
+
+
 
 
 
