@@ -48,6 +48,7 @@ Execute the SQL files in `supabase/migrations/` in the following numerical order
 | **34** | [`035_reports.sql`](./migrations/035_reports.sql)                                   | User reports & content moderation: `reports` table (RLS on, no client policies), rate limiting (20/day), content snapshots, and RPCs (`report_content`, `admin_list_reports`, `admin_set_report_status`, `admin_open_report_count`). |
 | **35** | [`036_moderation.sql`](./migrations/036_moderation.sql)                             | Moderation actions, user sanctions, notices, appeals & restriction enforcement triggers: `moderation_actions`, `user_sanctions`, `moderation_notices`, `appeals` tables, `enforce_not_restricted_trigger` on content tables, admin action RPCs, notice management RPCs, and user appeal RPC. |
 | **36** | [`037_owner_insights.sql`](./migrations/037_owner_insights.sql)                     | Place telemetry & owner insights analytics: `place_events` table (RLS on, locked down), deduplicated & rate-limited event tracking (`track_place_event`), security-definer helper `can_see_place_insights`, and owner analytics RPCs (`get_place_insights_summary`, `get_place_insights_daily`, `get_place_view_hours`, `get_place_top_posts`, `get_owner_insights_overview`). |
+| **37** | [`038_feed_ranking.sql`](./migrations/038_feed_ranking.sql)                         | Craves feed ranking v2 & post telemetry: `post_views`, `post_share_events`, and `post_stats` tables (RLS on, locked down), `record_post_view()` and `record_post_share()` RPCs, and upgraded `get_craves_feed()` with `p_as_of`, engagement conversion, Bayesian place quality, distance decay, exploration boost, seen-post demotion, and author/place diversity. |
 
 
 
@@ -1723,6 +1724,60 @@ All insight RPCs require authentication, validate `p_days in (7, 30)` (raising `
   - Returns a portfolio overview for all approved places owned by the caller (`owner_id = auth.uid()`).
   - Columns: `place_id`, `place_name`, `place_cover_url`, `views`, `directions`, `saves`, `yums`, `views_previous`.
   - Ordered by current views descending, then place name ascending. No admin bypass shortcut.
+
+---
+
+## 🔥 Craves Feed Ranking V2 & Post Telemetry (Migration 038)
+
+Migration `038_feed_ranking.sql` upgrades Craves discovery with view/share telemetry, conversion-based engagement scoring, Bayesian place quality, distance decay, exploration boosts, seen-post demotion, author/place diversity, and stable pagination.
+
+### 1. Tables (`post_views`, `post_share_events`, `post_stats`)
+- **`public.post_views`**: Tracks `(post_id, viewer_id)` primary key, `view_count`, `max_watched_ms`, `first_viewed_at`, and `last_viewed_at`.
+- **`public.post_share_events`**: Logs individual post share events `(id, post_id, user_id, created_at)` for deduplication and rate limiting.
+- **`public.post_stats`**: Aggregated counters per post `(post_id, unique_viewers, views, shares, updated_at)`, kept separate from `public.posts` so the `posts` allow-list protection triggers remain untouched.
+- **Security & Privacy**:
+  - RLS is enabled on all three tables with **NO policies** and **all grants revoked** from `public`, `anon`, and `authenticated`.
+  - **Viewers are never exposed**: `viewer_id` is stored solely for counting (`unique_viewers`) and demoting already-seen posts in the caller's feed.
+  - **Retention & Maintenance Note**: Old `post_share_events` and `post_views` rows should be cleaned up by a scheduled maintenance job later (for example, pruning rows older than 90 days).
+
+### 2. Counting Rules (`record_post_view`, `record_post_share`)
+Both functions require authentication (`Not signed in` / `28000` if anonymous) and silently return without writing for any guard condition:
+- **`record_post_view(p_post_id uuid, p_watched_ms int)`**:
+  - Requires `p_watched_ms >= 2000` (caps stored `max_watched_ms` at `600000`).
+  - Post must be `active`, its place `approved`, author not the caller, and no block (`is_blocked_between`) between caller and author.
+  - Rate limit: skips if caller already has `>= 600` `post_views` rows with `last_viewed_at` in the last hour.
+  - **First view**: inserts `post_views` (`view_count = 1`) and increments `post_stats.unique_viewers` and `post_stats.views`.
+  - **Repeat view after 30 minutes**: increments `post_views.view_count`, updates `last_viewed_at = now()`, raises `max_watched_ms = greatest(old, new)`, and increments `post_stats.views`.
+  - **Repeat view within 30 minutes**: only raises `max_watched_ms = greatest(old, new)`; leaves `last_viewed_at` and `post_stats` untouched.
+- **`record_post_share(p_post_id uuid)`**:
+  - Post must be `active`, its place `approved`, and author not the caller.
+  - Dedupe/Rate limit: skips if caller shared the same post in the last 5 minutes, or has `>= 100` share events in the last hour.
+  - Inserts into `post_share_events` and increments `post_stats.shares`.
+
+### 3. Feed V2 (`get_craves_feed`)
+- **Stable Pagination (`p_as_of`)**: Accepts an optional 7th parameter `p_as_of timestamptz default null` (defaults to `now()`). All age and 60-day candidate window calculations use `v_as_of` so scrolling across pages stays stable (posts newer than `p_as_of` are not excluded).
+- **Visibility & Candidate Window**: `SECURITY DEFINER` (`search_path = ''`), explicitly filtering `posts.status = 'active'`, `places.status = 'approved'`, `created_at > v_as_of - interval '60 days'`, and excluding blocked authors via `is_blocked_between` when signed in.
+- **Score Formula & Constants**:
+  - `likes = posts.like_count`, `comments = posts.comment_count`, `views = coalesce(post_stats.unique_viewers, 0)`, `shares = coalesce(post_stats.shares, 0)`
+  - `engagement = 3.0 * likes + 5.0 * comments + 4.0 * shares`
+  - `age_h = greatest(0, extract(epoch from (as_of - created_at)) / 3600.0)`
+  - `decay = power(0.5, age_h / 48.0)` (48-hour half-life)
+  - `reach = ln(1 + engagement)`
+  - `conversion = 8.0 * (engagement + 1) / (views + 25.0)`
+  - `author = 0.5 * ln(1 + profiles.followers_count)`
+  - `quality = 0.8 * (place_quality_score(rating_avg, rating_count) - 3.5)`
+  - `verified = 0.3` when the place's owner profile (`places.owner_id`) is verified, else `0`
+  - `explore = 1.0` when `age_h < 24.0` and `views < 20`, else `0`
+  - `raw = greatest(0.1, 1.0 + reach + conversion + author + quality + verified + explore)`
+  - `distance_factor`:
+    - When `distance_m` is present: `'nearby'` uses `1.0 / (1.0 + (distance_m / 1000.0) / 15.0)`; `'all'` uses `0.6 + 0.4 / (1.0 + (distance_m / 1000.0) / 200.0)`
+    - When `distance_m` is null: `1.0`
+  - **Seen-post demotion (`seen_factor`)**: `0.5` for the caller's own post; `0.15` if the caller has a `post_views` row for the post; `1.0` otherwise (and `1.0` for anonymous callers).
+  - `base_score = raw * decay * distance_factor * seen_factor`
+- **Diversity Rules**:
+  - `author_rank` partitioned by `author_id` ordered by `base_score desc, created_at desc, post_id`: posts with `author_rank > 2` are multiplied by `0.3`.
+  - `place_rank` partitioned by `place_id` ordered by `base_score desc, created_at desc, post_id`: posts with `place_rank > 3` are multiplied by `0.5`.
+  - `feed_score = base_score * author_diversity * place_diversity`, ordered by `feed_score desc, created_at desc, post_id`.
 
 ---
 

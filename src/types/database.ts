@@ -656,6 +656,7 @@ export interface GetCravesFeedParams {
   p_radius_m?: number;
   p_page_size?: number;
   p_page_offset?: number;
+  p_as_of?: string | null;
 }
 
 export interface CravesFeedItem {
@@ -1942,6 +1943,61 @@ export interface OwnerInsightsOverviewRow {
   saves: number;
   yums: number;
   views_previous: number;
+}
+
+// ==============================================================================
+// 038: Craves Feed Ranking V2 & Post Telemetry
+// ==============================================================================
+
+export interface PostViewRow {
+  readonly post_id: string;
+  readonly viewer_id: string;
+  readonly view_count: number;
+  readonly max_watched_ms: number;
+  readonly first_viewed_at: string;
+  readonly last_viewed_at: string;
+}
+
+export interface PostViewsTable {
+  Row: PostViewRow;
+  Insert: never;
+  Update: never;
+}
+
+export interface PostShareEventRow {
+  readonly id: string;
+  readonly post_id: string;
+  readonly user_id: string;
+  readonly created_at: string;
+}
+
+export interface PostShareEventsTable {
+  Row: PostShareEventRow;
+  Insert: never;
+  Update: never;
+}
+
+export interface PostStatsRow {
+  readonly post_id: string;
+  readonly unique_viewers: number;
+  readonly views: number;
+  readonly shares: number;
+  readonly updated_at: string;
+}
+
+export interface PostStatsTable {
+  Row: PostStatsRow;
+  Insert: never;
+  Update: never;
+}
+
+export interface RecordPostViewParams {
+  p_post_id: string;
+  p_watched_ms: number;
+}
+
+export interface RecordPostShareParams {
+  p_post_id: string;
 }
 
 
