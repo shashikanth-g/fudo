@@ -1035,6 +1035,7 @@ export const strings = {
     caughtUp: "You're all caught up",
     loadingFeed: 'Loading Craves feed...',
     offlineNotice: "You're offline. Showing cached posts.",
+    devScoreLabel: 'score {score}',
     loadError: 'Could not load Craves feed. Please try again.',
     doubleTapToYum: 'Double-tap to yum',
   },

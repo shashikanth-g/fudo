@@ -1,7 +1,9 @@
 import { useCallback } from 'react';
 import { Share } from 'react-native';
 import { strings } from '@/config';
+import { useSession } from '@/features/auth';
 import { useTrackPlaceEvent } from '@/features/insights';
+import { recordPostShare } from '@/features/ranking';
 import {
   buildPlaceLink,
   buildPostLink,
@@ -26,7 +28,17 @@ export interface ShareProfileParams {
 }
 
 export function useShare() {
+  const { user } = useSession();
+  const userId = user?.id;
   const { track } = useTrackPlaceEvent();
+
+  const trackPostShareCompleted = useCallback(
+    (postId: string | null | undefined) => {
+      if (!userId || !postId) return;
+      void recordPostShare(postId);
+    },
+    [userId]
+  );
 
   const sharePost = useCallback(async (params: SharePostParams) => {
     const link = buildPostLink(params.id);
@@ -50,13 +62,16 @@ export function useShare() {
         message,
         url: link,
       });
-      if (result.action === Share.sharedAction && params.placeId) {
-        track(params.placeId, 'share');
+      if (result.action === Share.sharedAction) {
+        trackPostShareCompleted(params.id);
+        if (params.placeId) {
+          track(params.placeId, 'share');
+        }
       }
     } catch {
       // User cancelled or share dismissed
     }
-  }, [track]);
+  }, [track, trackPostShareCompleted]);
 
   const sharePlace = useCallback(async (params: SharePlaceParams) => {
     const link = buildPlaceLink(params.id);
@@ -97,6 +112,7 @@ export function useShare() {
     sharePost,
     sharePlace,
     shareProfile,
+    trackPostShareCompleted,
   };
 }
 

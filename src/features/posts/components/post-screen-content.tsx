@@ -2,6 +2,7 @@ import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
+  AppState,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -26,6 +27,7 @@ import {
 } from '@/features/engagement';
 import { useOpenProfile } from '@/features/social/utils/open-profile';
 import { SendInChatSheet, useSendInChat } from '@/features/chat';
+import { useFeedViewTracker } from '@/features/ranking';
 import { ReportSheet } from '@/features/reports';
 import { ShareSheet, useShare } from '@/features/share';
 import { useTheme } from '@/theme';
@@ -90,7 +92,7 @@ export const PostScreenContent = memo(function PostScreenContent({
     }
   }, [id, post, error, currentBranch]);
 
-  // Playback focus state
+  // Playback & view tracking focus/app state
   const [isScreenFocused, setIsScreenFocused] = useState(true);
   useFocusEffect(
     useCallback(() => {
@@ -100,6 +102,16 @@ export const PostScreenContent = memo(function PostScreenContent({
       };
     }, [])
   );
+
+  const [appState, setAppState] = useState(AppState.currentState);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', nextState => {
+      setAppState(nextState);
+    });
+    return () => {
+      sub.remove();
+    };
+  }, []);
 
   // Edit Modal State
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -139,6 +151,31 @@ export const PostScreenContent = memo(function PostScreenContent({
     openSendInChat,
     closeSendInChat,
   } = useSendInChat();
+
+  const isPostViewAllowed =
+    isScreenFocused &&
+    appState === 'active' &&
+    !isCommentsSheetOpen &&
+    !isReportSheetOpen &&
+    !isShareSheetOpen &&
+    !isSendInChatOpen &&
+    !isEditModalOpen;
+
+  const trackedPostItem = useMemo(() => {
+    if (!post || post.status !== 'active') return null;
+    return {
+      postId: post.id,
+      authorId: post.user_id,
+      mediaType: 'photo' as const,
+    };
+  }, [post]);
+
+  useFeedViewTracker({
+    activeItem: trackedPostItem,
+    isActiveAllowed: isPostViewAllowed,
+    isVideoPlaying: true,
+    sessionKey: id,
+  });
 
   const handleSharePost = useCallback(() => {
     if (!post) return;

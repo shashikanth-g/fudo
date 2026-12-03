@@ -6,6 +6,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/avatar';
 import { strings } from '@/config';
 import { useSession } from '@/features/auth';
@@ -31,6 +32,7 @@ function formatPriceTier(tier: number | null | undefined): string | null {
 
 export interface CravesFeedItemComponentProps extends FeedItemProps {
   isPlaybackAllowed: boolean;
+  onPlaybackStateChange?: (isPlaying: boolean) => void;
 }
 
 export const FeedItem = memo(function FeedItem({
@@ -46,7 +48,9 @@ export const FeedItem = memo(function FeedItem({
   onToggleLike,
   onPressShare,
   onPressOptions,
+  onPlaybackStateChange,
 }: CravesFeedItemComponentProps) {
+  const insets = useSafeAreaInsets();
   const { colors, radius, spacing, typography } = useTheme();
   const { user } = useSession();
   const currentUserId = user?.id;
@@ -97,7 +101,39 @@ export const FeedItem = memo(function FeedItem({
         itemHeight={itemHeight}
         onOpenPost={onOpenPost}
         onDoubleTapYum={handleDoubleTapYum}
+        onPlaybackStateChange={isActive ? onPlaybackStateChange : undefined}
       />
+
+      {/* __DEV__ only ranking score pill below floating header */}
+      {__DEV__ && (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.devScorePill,
+            {
+              top: Math.max(insets.top, 12) + 56,
+              left: spacing.md,
+              backgroundColor: colors.scrim,
+              borderRadius: radius.full,
+              paddingHorizontal: spacing.sm,
+              paddingVertical: 3,
+            },
+          ]}
+        >
+          <Text
+            style={{
+              color: colors.mediaText,
+              fontFamily: typography.fontFamily.medium,
+              fontSize: typography.sizes.xs - 1,
+            }}
+          >
+            {strings.craves.devScoreLabel.replace(
+              '{score}',
+              Number(item.feed_score ?? 0).toFixed(2)
+            )}
+          </Text>
+        </View>
+      )}
 
       {/* Right-Side Action Bar: Like, Comments, Save, Directions, Share */}
       <View style={[styles.actionBarContainer, { bottom: spacing.xl + 40, right: spacing.md }]}>
@@ -536,6 +572,10 @@ const styles = StyleSheet.create({
   },
   captionText: {
     marginTop: 2,
+  },
+  devScorePill: {
+    position: 'absolute',
+    zIndex: 5,
   },
 });
 

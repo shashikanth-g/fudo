@@ -26,6 +26,7 @@ interface ActiveVideoPlayerProps {
   isMuted: boolean;
   isPlaybackAllowed: boolean;
   onTapVideo: (togglePlay: () => void) => void;
+  onPlaybackStateChange?: (isPlaying: boolean) => void;
 }
 
 /**
@@ -37,6 +38,7 @@ function ActiveVideoPlayer({
   isMuted,
   isPlaybackAllowed,
   onTapVideo,
+  onPlaybackStateChange,
 }: ActiveVideoPlayerProps) {
   const { colors, radius } = useTheme();
   const [isUserPaused, setIsUserPaused] = useState(false);
@@ -60,12 +62,14 @@ function ActiveVideoPlayer({
   }, [isMuted]);
 
   useEffect(() => {
-    if (isPlaybackAllowed && !isUserPaused) {
+    const isPlaying = isPlaybackAllowed && !isUserPaused;
+    if (isPlaying) {
       playerRef.current.play();
     } else {
       playerRef.current.pause();
     }
-  }, [isPlaybackAllowed, isUserPaused]);
+    onPlaybackStateChange?.(isPlaying);
+  }, [isPlaybackAllowed, isUserPaused, onPlaybackStateChange]);
 
   const togglePlay = useCallback(() => {
     setIsUserPaused(prev => !prev);
@@ -114,6 +118,7 @@ export interface FeedMediaProps {
   onDoubleTapYum?: () => void;
   /** @deprecated use onDoubleTapYum */
   onDoubleTapLike?: () => void;
+  onPlaybackStateChange?: (isPlaying: boolean) => void;
 }
 
 export const FeedMedia = memo(function FeedMedia({
@@ -124,6 +129,7 @@ export const FeedMedia = memo(function FeedMedia({
   onOpenPost,
   onDoubleTapYum,
   onDoubleTapLike,
+  onPlaybackStateChange,
 }: FeedMediaProps) {
   const { colors, radius, spacing, typography } = useTheme();
   const { isMuted } = useSharedSound();
@@ -215,6 +221,7 @@ export const FeedMedia = memo(function FeedMedia({
               isMuted={isMuted}
               isPlaybackAllowed={isPlaybackAllowed}
               onTapVideo={handleVideoTap}
+              onPlaybackStateChange={onPlaybackStateChange}
             />
           ) : (
             <TouchableWithoutFeedback onPress={() => handleTap(() => {})}>

@@ -20,6 +20,7 @@ import { Href, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { strings } from '@/config';
 import { useTrackPlaceEvent } from '@/features/insights';
+import { useShare } from '@/features/share';
 import { dedupeById } from '@/lib/dedupe';
 import { useTheme } from '@/theme';
 import { mapShareRecipientError } from '../api';
@@ -58,6 +59,7 @@ export const SendInChatSheet = memo(function SendInChatSheet({
   const router = useRouter();
   const { colors, radius, spacing, typography } = useTheme();
   const { track } = useTrackPlaceEvent();
+  const { trackPostShareCompleted } = useShare();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [optionalBody, setOptionalBody] = useState('');
@@ -171,8 +173,13 @@ export const SendInChatSheet = memo(function SendInChatSheet({
       const failedResults = results.filter(r => !r.ok);
       const successfulResults = results.filter(r => r.ok);
 
-      if (successfulResults.length > 0 && target.placeId) {
-        track(target.placeId, 'share');
+      if (successfulResults.length > 0) {
+        if (target.kind === 'post' && target.postId) {
+          trackPostShareCompleted(target.postId);
+        }
+        if (target.placeId) {
+          track(target.placeId, 'share');
+        }
       }
 
       if (failedResults.length === 0) {
@@ -233,6 +240,7 @@ export const SendInChatSheet = memo(function SendInChatSheet({
     onClose,
     router,
     track,
+    trackPostShareCompleted,
   ]);
 
   const handleEndReached = useCallback(() => {

@@ -39,7 +39,31 @@ import { NotificationBell } from '@/features/notifications';
 import { ShareSheet, useShare } from '@/features/share';
 import { useBlockUser } from '@/features/chat/hooks/use-block-user';
 import { RestrictionBanner, useMyRestriction } from '@/features/moderation';
+import { useFeedViewTracker } from '@/features/ranking';
 import { ReportSheet, ReportTarget } from '@/features/reports';
+
+const BACKGROUND_REFRESH_THRESHOLD_MS = 30 * 60 * 1000;
+const LOCATION_RESET_DISTANCE_KM = 2.0;
+
+function getDistanceKm(
+  lat1: number,
+  lng1: number,
+  lat2: number,
+  lng2: number
+): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const earthRadiusKm = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) *
+      Math.cos(toRad(lat2)) *
+      Math.sin(dLng / 2) *
+      Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return earthRadiusKm * c;
+}
 
 export const CravesScreen = memo(function CravesScreen() {
   const router = useRouter();
@@ -60,6 +84,10 @@ export const CravesScreen = memo(function CravesScreen() {
   const [scope, setScope] = useState<CravesFeedScope>(() => {
     return getSessionScope() ?? 'nearby';
   });
+
+  // Stable feed session timestamp (created once lazily, updated only on explicit reset triggers)
+  const [asOf, setAsOf] = useState<string>(() => new Date().toISOString());
+  const [isManualRefreshing, setIsManualRefreshing] = useState(false);
 
   const [isBannerDismissed, setIsBannerDismissed] = useState(false);
   const flatListRef = useRef<FlatList<CravesFeedItem>>(null);
@@ -87,35 +115,64 @@ export const CravesScreen = memo(function CravesScreen() {
   }, [location.coords]);
 
   const {
-    data,
+    items,
     isLoading,
     isError,
     error,
+    isFetching,
     isFetchingNextPage,
     hasNextPage,
     fetchNextPage,
-    refetch,
     isRefetching,
-  } = useCravesFeed(scope, coords);
+  } = useCravesFeed(scope, coords, asOf);
 
-  // Flat list data
-  const items = useMemo(() => {
-    if (!data?.pages) return [];
-    return data.pages.flatMap(page => page);
-  }, [data?.pages]);
+  // End manual refresh indicator once the new asOf page finishes fetching
+  useEffect(() => {
+    if (isManualRefreshing && !isFetching) {
+      setIsManualRefreshing(false);
+    }
+  }, [isManualRefreshing, isFetching]);
+
+  // Reset feed session if user's location shifts by > 2 km (and not currently fetching)
+  const lastFeedCoordsRef = useRef<UseCravesFeedCoords | null>(null);
+  useEffect(() => {
+    if (!coords) return;
+    if (!lastFeedCoordsRef.current) {
+      lastFeedCoordsRef.current = coords;
+      return;
+    }
+    const movedKm = getDistanceKm(
+      lastFeedCoordsRef.current.latitude,
+      lastFeedCoordsRef.current.longitude,
+      coords.latitude,
+      coords.longitude
+    );
+    if (movedKm > LOCATION_RESET_DISTANCE_KM && !isFetching) {
+      lastFeedCoordsRef.current = coords;
+      setAsOf(new Date().toISOString());
+      setActivePostId(null);
+      flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
+    }
+  }, [coords, isFetching]);
 
   // Measured height of list container
   const [listHeight, setListHeight] = useState<number>(0);
   const [activePostId, setActivePostId] = useState<string | null>(null);
+  const [isActiveVideoPlaying, setIsActiveVideoPlaying] = useState(true);
 
-  // Set initial active item
+  // Set initial active item when items load or reset
   useEffect(() => {
     if (items.length > 0 && activePostId == null) {
       setActivePostId(items[0].post_id);
+      setIsActiveVideoPlaying(true);
     }
   }, [items, activePostId]);
 
-  // Screen focus & app state for video playback
+  useEffect(() => {
+    setIsActiveVideoPlaying(true);
+  }, [activePostId]);
+
+  // Screen focus & app state for video playback and 30-min background reset
   const [isScreenFocused, setIsScreenFocused] = useState(true);
   useFocusEffect(
     useCallback(() => {
@@ -127,8 +184,28 @@ export const CravesScreen = memo(function CravesScreen() {
   );
 
   const [appState, setAppState] = useState(AppState.currentState);
+  const backgroundedAtRef = useRef<number | null>(null);
+  const isFetchingRef = useRef(isFetching);
+  isFetchingRef.current = isFetching;
+
   useEffect(() => {
     const sub = AppState.addEventListener('change', nextState => {
+      if (nextState === 'background') {
+        if (backgroundedAtRef.current == null) {
+          backgroundedAtRef.current = Date.now();
+        }
+      } else if (nextState === 'active') {
+        if (
+          backgroundedAtRef.current != null &&
+          Date.now() - backgroundedAtRef.current > BACKGROUND_REFRESH_THRESHOLD_MS &&
+          !isFetchingRef.current
+        ) {
+          setAsOf(new Date().toISOString());
+          setActivePostId(null);
+          flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
+        }
+        backgroundedAtRef.current = null;
+      }
       setAppState(nextState);
     });
     return () => {
@@ -175,6 +252,24 @@ export const CravesScreen = memo(function CravesScreen() {
     !isShareSheetOpen &&
     !isSendInChatOpen &&
     !reportSheetVisible;
+
+  const activeFeedItem = useMemo(() => {
+    if (!activePostId) return null;
+    const found = items.find(i => i.post_id === activePostId);
+    if (!found) return null;
+    return {
+      postId: found.post_id,
+      authorId: found.author_id,
+      mediaType: found.media_type,
+    };
+  }, [items, activePostId]);
+
+  useFeedViewTracker({
+    activeItem: activeFeedItem,
+    isActiveAllowed: isPlaybackAllowed,
+    isVideoPlaying: isActiveVideoPlaying,
+    sessionKey: asOf,
+  });
 
   const handlePressOptions = useCallback(
     (feedItem: CravesFeedItem) => {
@@ -333,6 +428,7 @@ export const CravesScreen = memo(function CravesScreen() {
       if (newScope === scope) return;
       setScope(newScope);
       setSessionScope(newScope);
+      setAsOf(new Date().toISOString());
       setActivePostId(null);
       flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
     },
@@ -387,10 +483,13 @@ export const CravesScreen = memo(function CravesScreen() {
     }
   }, [selectedPlace, removeMutation]);
 
-  // Pull to refresh handler
+  // Pull to refresh handler: new asOf + scroll to top + wait for new page
   const handleRefresh = useCallback(() => {
-    refetch();
-  }, [refetch]);
+    setIsManualRefreshing(true);
+    setAsOf(new Date().toISOString());
+    setActivePostId(null);
+    flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, []);
 
   // Render feed item
   const renderItem = useCallback(
@@ -408,6 +507,9 @@ export const CravesScreen = memo(function CravesScreen() {
           onToggleYum={handleToggleLike}
           onPressShare={handleSharePost}
           onPressOptions={handlePressOptions}
+          onPlaybackStateChange={
+            item.post_id === activePostId ? setIsActiveVideoPlaying : undefined
+          }
         />
       );
     },
@@ -935,7 +1037,7 @@ export const CravesScreen = memo(function CravesScreen() {
             onViewableItemsChanged={onViewableItemsChanged}
             refreshControl={
               <RefreshControl
-                refreshing={isRefetching}
+                refreshing={isManualRefreshing || isRefetching}
                 onRefresh={handleRefresh}
                 tintColor={colors.primary}
                 colors={[colors.primary]}

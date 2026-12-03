@@ -13,7 +13,8 @@ export interface UseCravesFeedCoords {
 
 export function useCravesFeed(
   scope: CravesFeedScope,
-  coords?: UseCravesFeedCoords | null
+  coords?: UseCravesFeedCoords | null,
+  asOf?: string
 ) {
   const { user } = useSession();
   const userId = user?.id ?? 'anon';
@@ -29,6 +30,7 @@ export function useCravesFeed(
     scope,
     roundedLat,
     roundedLng,
+    asOf ?? null,
   ] as const;
 
   const query = useInfiniteQuery<CravesFeedItem[], Error>({
@@ -39,6 +41,7 @@ export function useCravesFeed(
         lat: coords?.latitude ?? null,
         lng: coords?.longitude ?? null,
         pageOffset: pageParam as number,
+        asOf: asOf ?? null,
       }),
     initialPageParam: 0,
     getNextPageParam: (lastPage, allPages) => {

@@ -8,6 +8,7 @@ export interface GetCravesFeedApiParams {
   lng?: number | null;
   radiusM?: number;
   pageOffset?: number;
+  asOf?: string | null;
 }
 
 export function mapCravesErrorMessage(err: unknown): string {
@@ -38,6 +39,7 @@ export async function getCravesFeed({
   lng = null,
   radiusM = 25000,
   pageOffset = 0,
+  asOf = null,
 }: GetCravesFeedApiParams): Promise<CravesFeedItem[]> {
   try {
     const { data, error } = await supabase.rpc('get_craves_feed', {
@@ -47,6 +49,7 @@ export async function getCravesFeed({
       p_radius_m: radiusM,
       p_page_size: 10,
       p_page_offset: pageOffset,
+      p_as_of: asOf,
     });
 
     if (error) {
